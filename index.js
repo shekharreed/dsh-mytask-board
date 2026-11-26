@@ -1,0 +1,31 @@
+/**
+ * Host half of the task-board bundle: file store, service, agent tools,
+ * shared guidance, and the exact `/api/task-board/*` routes.
+ */
+
+import { BoardStore } from './src/host/store.js'
+import { TaskBoardService } from './src/host/service.js'
+import { registerTools } from './src/host/tools.js'
+import { registerApi } from './src/host/api.js'
+
+export const name = 'task-board'
+
+/** Required registries; the board's data services resolve lazily. */
+export const inject = ['tools', 'systemPrompt']
+
+/**
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ * @param {{dataDirectory?: string, generateIndex?: boolean, promptSection?: boolean, turnTail?: boolean}} config
+ */
+export function apply(ctx, config = {}) {
+  const resolved = {
+    dataDirectory: typeof config.dataDirectory === 'string' && config.dataDirectory.length > 0 ? config.dataDirectory : '.dsh/tasks',
+    generateIndex: config.generateIndex === true,
+    promptSection: config.promptSection !== false,
+    turnTail: config.turnTail !== false,
+  }
+  const store = new BoardStore({ dataDirectory: resolved.dataDirectory })
+  const service = new TaskBoardService({ store, ctx })
+  registerTools(ctx, service, resolved)
+  registerApi(ctx, service)
+}
