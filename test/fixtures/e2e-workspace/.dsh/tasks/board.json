@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "project": {
+    "workspaceId": "5da6e9d6-5a8d-42ea-a9b1-46e18d7cb9cf",
+    "name": "appbase-cordis"
+  },
+  "revision": 6,
+  "nextTaskNumber": 2,
+  "tags": {},
+  "tasks": [
+    {
+      "id": "T-0001",
+      "title": "Task board E2E",
+      "description": "Verify host tools, board files, and capture parsing end to end.",
+      "status": "review",
+      "tags": [
+        "类型:test"
+      ],
+      "priority": "P2",
+      "order": 0,
+      "session": {
+        "id": "session-97f86854-293b-4fd8-b790-41c6a953dbed"
+      },
+      "origin": {
+        "kind": "session",
+        "sessionId": "session-97f86854-293b-4fd8-b790-41c6a953dbed",
+        "seq": 1181,
+        "at": "2026-11-26T03:47:58.007Z"
+      },
+      "docs": [
+        {
+          "kind": "background",
+          "title": "背景",
+          "path": "docs/T-0001/background.md",
+          "updatedAt": "2026-11-26T03:47:58.009Z",
+          "bytes": 298,
+          "hash": "sha256:1be7e5ea849a93132ca4b67a143c73555a93868b1189fe8f1a72f7f7b49e2504"
+        },
+        {
+          "kind": "plan",
+          "title": "方案",
+          "path": "docs/T-0001/plan.md",
+          "updatedAt": "2026-11-26T03:47:58.010Z",
+          "bytes": 470,
+          "hash": "sha256:2c5ed30d6a1ac9fd4ea00720327615be922f18d6f2fa42bc3396d3605909b89f"
+        },
+        {
+          "kind": "progress",
+          "title": "进展",
+          "path": "docs/T-0001/progress.md",
+          "updatedAt": "2026-11-26T03:49:18.359Z",
+          "bytes": 50,
+          "hash": "sha256:fcc7aa725f1e6022eb8b98ff4686ef7c819da2c8fe5b6b7d5621f7e6b4f6fa95"
+        }
+      ],
+      "blockedReason": null,
+      "history": [
+        {
+          "at": "2026-11-26T03:47:58.009Z",
+          "by": "ai",
+          "kind": "create",
+          "to": "todo"
+        },
+        {
+          "at": "2026-11-26T03:47:58.009Z",
+          "by": "ai",
+          "kind": "doc",
+          "note": "background updated"
+        },
+        {
+          "at": "2026-11-26T03:47:58.010Z",
+          "by": "ai",
+          "kind": "doc",
+          "note": "plan updated"
+        },
+        {
+          "at": "2026-11-26T03:49:07.273Z",
+          "by": "ai",
+          "kind": "status",
+          "from": "todo",
+          "to": "in_progress",
+          "note": "start E2E"
+        },
+        {
+          "at": "2026-11-26T03:49:10.904Z",
+          "by": "ai",
+          "kind": "status",
+          "from": "in_progress",
+          "to": "review",
+          "note": "E2E ready for review"
+        },
+        {
+          "at": "2026-11-26T03:49:18.359Z",
+          "by": "ai",
+          "kind": "doc",
+          "note": "progress updated"
+        }
+      ],
+      "createdAt": "2026-11-26T03:47:58.009Z",
+      "updatedAt": "2026-11-26T03:49:18.359Z",
+      "createdBy": "ai"
+    }
+  ]
+}
