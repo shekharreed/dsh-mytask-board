@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+### Added
+
+- Per-workspace task board with a `board.json` index, Markdown documents, atomic writes, a cross-process lock, and document hashes.
+- Agent tools: `task_list`, `task_view`, `task_create`, `task_update`, `task_doc`.
+- Dedicated execution Session per task, with `origin` tracking and `session.provision` / `session.bind` / `session.unbind`.
+- Exact owner-only `/api/task-board/*` routes on the DSH `/api` carrier.
+- Web GUI: Tasks panel, status columns, search / tag / sort filters, detail drawer, session chip, and a status-aware post-turn action row.
+- Optional project capability map tab with a sandboxed preview.
+- Design document, reference analysis, and design review record.
+
+### Known limitations
+
+- Deferred: drag-and-drop, OR tag filters, tag management, list view, derived `INDEX.md`, keyboard shortcuts, 500-task virtualization, worktree auto-resolution, idempotency keys, and note documents.
