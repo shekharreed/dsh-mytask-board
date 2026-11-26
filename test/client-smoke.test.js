@@ -1,0 +1,92 @@
+/** Client module smoke test: load the module and run apply with stub services. */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import vm from 'node:vm'
+
+const ReactStub = {
+  createElement: (...args) => ({ type: args[0], props: args[1] }),
+  useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
+  useEffect: () => {},
+  useCallback: (fn) => fn,
+  useMemo: (fn) => fn(),
+  useRef: (value) => ({ current: value }),
+}
+
+test('client module loads and registers the four slots', async () => {
+  const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const registrations = []
+  const locales = {}
+  const ctx = {
+    slots: {
+      inject(key, callback) {
+        registrations.push({ key, registration: callback('session-1') })
+        return () => {}
+      },
+      register(options, component) {
+        return { options, component }
+      },
+    },
+    locale: {
+      register(namespace, dictionaries) { locales[namespace] = dictionaries },
+      bind(namespace) { return (key) => locales[namespace]?.en?.[key] ?? key },
+    },
+    get() { return undefined },
+  }
+  let exported
+  const window = {
+    __ModuleLoader__: {
+      load({ factory }) {
+        exported = factory((id) => {
+          if (id === 'react') return ReactStub
+          throw new Error(`unexpected require ${id}`)
+        })
+      },
+    },
+  }
+  vm.runInNewContext(code, { window, console })
+  assert.ok(exported, 'module exported an apply object')
+  assert.deepEqual([...exported.inject], ['slots', 'locale'])
+  exported.apply(ctx)
+  assert.deepEqual(registrations.map((entry) => entry.key), [
+    'main',
+    'sidebar.panellist',
+    'conversation.session.header.utilities',
+    'conversation.chat.turnTail',
+  ])
+  const main = registrations[0].registration
+  assert.equal(main.options.key, 'tasks')
+  assert.ok(typeof main.component === 'function')
+  const sidebar = registrations[1].registration
+  assert.equal(sidebar.options.id, 'tasks')
+  assert.equal(sidebar.options.label(), 'Tasks')
+  assert.ok(locales.taskBoard.zh.panel)
+
+  // Turn-tail actions must follow the status machine: only valid targets per status.
+  const turnTailActions = exported.__test.turnTailActions
+  assert.deepEqual(Array.from(turnTailActions('todo'), (spec) => spec.key), ['start'])
+  assert.deepEqual(Array.from(turnTailActions('in_progress'), (spec) => spec.key), ['progress', 'review'])
+  assert.deepEqual(Array.from(turnTailActions('blocked'), (spec) => spec.key), ['unblock', 'progress'])
+  assert.deepEqual(Array.from(turnTailActions('review'), (spec) => spec.key), ['approve', 'reject'])
+  assert.deepEqual(Array.from(turnTailActions('done')), [])
+  assert.deepEqual(Array.from(turnTailActions('abandoned')), [])
+  assert.equal(turnTailActions('in_progress').find((spec) => spec.action === 'status').to, 'review')
+  assert.equal(turnTailActions('blocked').find((spec) => spec.action === 'status').to, 'in_progress')
+  assert.equal(turnTailActions('review').find((spec) => spec.action === 'status').to, 'done')
+  for (const status of ['todo', 'in_progress', 'blocked', 'review']) {
+    for (const spec of turnTailActions(status)) {
+      assert.ok(locales.taskBoard.zh[spec.label], `zh label missing for ${spec.label}`)
+      assert.ok(locales.taskBoard.en[spec.label], `en label missing for ${spec.label}`)
+    }
+  }
+  for (const key of ['openTask', 'statusUpdated', 'taskChanged']) {
+    assert.ok(locales.taskBoard.zh[key], `zh key missing: ${key}`)
+    assert.ok(locales.taskBoard.en[key], `en key missing: ${key}`)
+  }
+})
+
+
+test('BoardPanel return includes the capability map tab and panel', async () => {
+  const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(code, /header, tabBar, view === 'board' \? filters : null, view === 'board' \? board : mapPanel/)
+})
