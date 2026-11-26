@@ -1,0 +1,8 @@
+- insert:
+    - id: task-board
+      name: '@local/task-board'
+      config:
+        dataDirectory: .dsh/tasks
+        generateIndex: false
+        promptSection: true
+        turnTail: true

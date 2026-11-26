@@ -1,0 +1,56 @@
+{
+  "name": "@local/task-board",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Project task board for DeepSeek Harness: per-workspace tasks, sessions, docs, and agent tools",
+  "license": "MIT",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "plugin",
+    "task-board",
+    "kanban",
+    "agent"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "src",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-session"
+      ]
+    },
+    "engines": {
+      "dsh": ">=0.2.0-0 <0.3.0"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js && node --check client.js",
+    "check": "node --check index.js && node --check client.js && node --test test/*.test.js"
+  }
+}
