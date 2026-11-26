@@ -1,0 +1,396 @@
+/**
+ * Model-facing task tools and the shared guidance section.
+ * @module @local/task-board/tools
+ */
+
+import { BoardError, countByStatus, MAX_TITLE, STATUSES, taskSummary } from '../core/board.js'
+
+/** Local `defineTool`: convert the per-property DSL to one JSON Schema root. */
+function defineTool(options) {
+  const properties = {}
+  const required = []
+  for (const [name, spec] of Object.entries(options.parameters ?? {})) {
+    const { required: isRequired, ...rest } = spec
+    properties[name] = rest
+    if (isRequired === true) required.push(name)
+  }
+  return {
+    ...options,
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties,
+      ...(required.length === 0 ? {} : { required }),
+    },
+  }
+}
+
+const TOOL_ERRORS = [
+  'not_found', 'conflict', 'invalid_transition', 'invalid_input',
+  'no_project', 'subagent_session', 'doc_too_large', 'board_corrupt', 'internal_error',
+]
+
+function errorSchema() {
+  return {
+    type: 'object',
+    additionalProperties: true,
+    required: ['code', 'message'],
+    properties: {
+      code: { type: 'string', enum: TOOL_ERRORS },
+      message: { type: 'string' },
+    },
+  }
+}
+
+const TASK_OBJECT = { type: 'object', additionalProperties: true }
+const TASK_LIST_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['tasks', 'total', 'shown', 'hasMore', 'counts'],
+  properties: {
+    tasks: { type: 'array', items: TASK_OBJECT },
+    total: { type: 'integer' },
+    shown: { type: 'integer' },
+    hasMore: { type: 'boolean' },
+    counts: { type: 'object', additionalProperties: true },
+  },
+}
+const TASK_VIEW_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['task', 'capture'],
+  properties: {
+    task: TASK_OBJECT,
+    capture: { type: 'object', additionalProperties: true },
+    recentProgress: { type: 'array', items: { type: 'string' } },
+  },
+}
+const TASK_CREATE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['task', 'capture'],
+  properties: {
+    task: TASK_OBJECT,
+    capture: { type: 'object', additionalProperties: true },
+    session: { type: 'object', additionalProperties: true },
+    sessionError: { type: 'string' },
+  },
+}
+const TASK_UPDATE_SCHEMA = TASK_CREATE_SCHEMA
+const TASK_DOC_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'path', 'updatedAt', 'hash', 'bytes'],
+  properties: {
+    kind: { type: 'string' },
+    title: { type: 'string' },
+    path: { type: 'string' },
+    updatedAt: { type: 'string' },
+    hash: { type: 'string' },
+    bytes: { type: 'integer' },
+    capture: { type: 'object', additionalProperties: true },
+  },
+}
+
+function output(success, render) {
+  return { schema: { oneOf: [success, errorSchema()] }, render }
+}
+
+function errorText(value) {
+  const parts = [`${value.code}: ${value.message}`]
+  if (typeof value.current === 'string') parts.push(`current=${value.current}`)
+  if (Array.isArray(value.allowed)) parts.push(`allowed=${value.allowed.join(',')}`)
+  if (typeof value.currentUpdatedAt === 'string') parts.push(`currentUpdatedAt=${value.currentUpdatedAt}`)
+  if (typeof value.currentHash === 'string' && value.currentHash.length > 0) parts.push(`currentHash=${value.currentHash}`)
+  if (typeof value.cwd === 'string' && value.cwd.length > 0) parts.push(`cwd=${value.cwd}`)
+  return parts.join('; ')
+}
+
+function errorOf(error) {
+  if (error instanceof BoardError) {
+    const code = error.code === 'INVALID_TRANSITION' ? 'invalid_transition'
+      : error.code === 'BOARD_CORRUPT' ? 'board_corrupt'
+        : error.code === 'REVISION_CONFLICT' ? 'conflict'
+          : error.code
+    if (TOOL_ERRORS.includes(code)) return { code, message: error.message, ...(error.details ?? {}) }
+  }
+  if (error instanceof Error && error.message.includes('timed out waiting for the writer lock')) {
+    return { code: 'conflict', message: 'The board is busy; retry the operation.' }
+  }
+  return { code: 'internal_error', message: 'The task board operation failed.' }
+}
+
+function isSubagent(agent) {
+  const header = agent?.session?.header
+  return header?.origin === 'subagent' || header?.parentSession !== undefined || (header?.delegationDepth ?? 0) > 0
+}
+
+async function runForCaller(exec, codes, operation, options = {}) {
+  const agent = exec.agent
+  if (agent === undefined) return { code: 'internal_error', message: 'The task board requires a calling Session.' }
+  if (options.allowSubagent !== true && isSubagent(agent)) {
+    return { code: 'subagent_session', message: 'A delegated subagent cannot modify project tasks; ask the parent agent.' }
+  }
+  try {
+    return await operation(agent)
+  } catch (error) {
+    const mapped = errorOf(error)
+    if (codes.includes(mapped.code)) return mapped
+    return { code: 'internal_error', message: 'The task board operation failed.' }
+  }
+}
+
+function present(title, kind, rawInput) {
+  return { card: 'generic', title, kind, ...(rawInput === undefined ? {} : { rawInput }) }
+}
+
+const CREATE_DESCRIPTION = [
+  'Create one project task and provision a dedicated execution Session in the same Workspace; the calling Session is recorded only as origin. Use only when the user asks to track a work item; never create proactively or in bulk.',
+  'Fill `background` from the discussion: problem, goal, constraints, references.',
+  'Fill `plan` from the discussion: approach already produced, chosen approach, alternatives, interaction logic, decisions, open questions.',
+  'Use these exact markdown headings — background: `## 问题`, `## 目标`, `## 约束`, `## 相关引用`; plan: `## 已产出的思路`, `## 选定方案`, `## 备选与取舍`, `## 交互逻辑`, `## 关键决策`, `## 未决问题`.',
+  'Write only what the discussion supports; put unknowns under 未决问题, never invent. Omit a section you cannot fill; the UI reports it as incomplete.',
+  'The default is a new dedicated Session; pass session=current only when the user explicitly wants this conversation to be the execution Session. Before creating, call task_list when a similar open task may already exist. A delegated subagent cannot create tasks.',
+].join(' ')
+
+const UPDATE_DESCRIPTION = [
+  'Update one project task by id. Status changes follow the allowed transitions; a rejected transition returns the current state and allowed targets.',
+  'Pass expectedUpdatedAt from the latest task_view result to avoid overwriting a concurrent change.',
+  'Use session=new to provision a dedicated execution Session for an existing task (the caller remains origin).',
+  'This tool cannot set done; submit review and let the user confirm completion in the board.',
+].join(' ')
+
+const DOC_DESCRIPTION = [
+  'Write one task document. `background` and `plan` use write; `progress` is append-only.',
+  'write replaces an existing document and requires expectedHash. Content is markdown, at most 64 KiB.',
+  'Use the exact section headings from task_create. Do not paste whole conversations.',
+].join(' ')
+
+/**
+ * @param {import('@deepseek-ai/cordis').Context} ctx
+ * @param {import('./service.js').TaskBoardService} service
+ * @param {{promptSection?: boolean}} config
+ */
+export function registerTools(ctx, service, config = {}) {
+  const promptText = '项目任务看板（`task_*`）只用于登记可跟踪的项目工作项：不是定时提醒（用 `schedule_*`），不是会话内步骤（用 `todo_write`）。用户明确要求登记时，用 `task_create` 一次写入从讨论提炼的 `background`/`plan`；不确定的写进「未决问题」，不要编造；默认创建独立执行会话（当前会话只作来源会话）；只有用户明确要求时才用当前会话执行；如可能已有同类任务，先 `task_list` 查重。后续用 `task_update` / `task_doc`。你最多把任务推进到 `review`；`done` 必须由用户在看板确认；`blocked` 必须写原因。如果创建任务前的讨论已不在当前上下文中，先用会话搜索/读取工具回看；仍拿不到的部分写进「未决问题」或标「待补」，不要凭推断补全。'
+  if (config.promptSection !== false) {
+    ctx.systemPrompt.section({
+      name: 'tool:task-board',
+      order: 2550,
+      text: ({ scope }) => ctx.tools.get('task_create', scope) === undefined ? '' : promptText,
+    })
+  }
+
+  ctx.tools.register(defineTool({
+    name: 'task_list',
+    description: 'List project tasks, most recently updated first. Filters combine with AND for tags and OR for statuses. Returns at most limit items plus total/shown/hasMore.',
+    parameters: {
+      statuses: { type: 'array', items: { type: 'string', enum: STATUSES } },
+      tags: { type: 'array', items: { type: 'string' } },
+      query: { type: 'string', description: 'Case-insensitive substring of title, id, or description.' },
+      session: { type: 'string', enum: ['any', 'linked', 'unlinked'] },
+      limit: { type: 'integer' },
+      offset: { type: 'integer' },
+    },
+    output: output(TASK_LIST_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code === undefined
+        ? `Tasks: ${value.shown}/${value.total} shown. ${value.tasks.map((task) => `${task.id} [${task.status}] ${task.title} (updatedAt=${task.updatedAt})`).join('; ') || 'none'}`
+        : errorText(value),
+    }]),
+    isConcurrencySafe: () => true,
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        const board = await service.board(project)
+        const captures = await service.store.captureMap(project.path, board)
+        const limit = Math.min(Math.max(typeof args.limit === 'number' ? args.limit : 20, 1), 50)
+        const offset = Math.max(typeof args.offset === 'number' ? args.offset : 0, 0)
+        const filtered = board.tasks
+          .filter((task) => args.statuses === undefined || args.statuses.includes(task.status))
+          .filter((task) => args.tags === undefined || args.tags.every((tag) => task.tags.includes(tag)))
+          .filter((task) => args.query === undefined || `${task.id}\n${task.title}\n${task.description}`.toLowerCase().includes(args.query.toLowerCase()))
+          .filter((task) => args.session === 'linked' ? task.session !== null
+            : args.session === 'unlinked' ? task.session === null : true)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        const page = filtered.slice(offset, offset + limit)
+        return {
+          tasks: page.map((task) => taskSummary(task, captures.get(task.id))),
+          total: filtered.length,
+          shown: page.length,
+          hasMore: offset + page.length < filtered.length,
+          counts: countByStatus(board),
+        }
+      }, { allowSubagent: true })
+    },
+    presentCall: (args) => present('List tasks', 'read', args.query ?? args.session),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'task_view',
+    description: 'View one project task by id: fields, tags, execution/origin Session, document index, and the last progress entries. Call this before updating when you need current values or updatedAt.',
+    parameters: { id: { type: 'string', required: true } },
+    output: output(TASK_VIEW_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code === undefined
+        ? `${value.task.id} [${value.task.status}] ${value.task.title}; updatedAt=${value.task.updatedAt}; session=${value.task.session ? `${value.task.session.id} (${value.task.session.title ?? ''})` : 'none'}; docs: ${value.task.docs.map((doc) => `${doc.kind}(hash=${doc.hash})`).join(', ') || 'none'}; capture mvc=${value.capture.mvc}`
+        : errorText(value),
+    }]),
+    isConcurrencySafe: () => true,
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        const detail = await service.detail(project, args.id)
+        let recentProgress = []
+        try {
+          const doc = await service.readDoc(project, args.id, 'progress')
+          recentProgress = doc.content.split(/\r?\n/).filter((line) => line.trim().length > 0).slice(-5)
+        } catch {
+          recentProgress = []
+        }
+        return { task: detail.task, capture: detail.capture, recentProgress }
+      }, { allowSubagent: true })
+    },
+    presentCall: (args) => present('View task', 'read', args.id),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'task_create',
+    description: CREATE_DESCRIPTION,
+    parameters: {
+      title: { type: 'string', required: true, description: `Imperative title, at most ${MAX_TITLE} characters.` },
+      description: { type: 'string' },
+      tags: { type: 'array', items: { type: 'string' } },
+      priority: { type: 'string', enum: ['P0', 'P1', 'P2', 'none'] },
+      status: { type: 'string', enum: ['todo', 'in_progress'], description: 'Defaults to todo. in_progress starts the task after the execution Session is linked (dedicated by default, or the current Session when explicitly requested).' },
+      session: { type: 'string', enum: ['new', 'current'], description: 'Defaults to new: create a dedicated execution Session. Use current only when the user explicitly wants this conversation to execute the task.' },
+      background: { type: 'string', description: 'Markdown with the fixed background headings.' },
+      plan: { type: 'string', description: 'Markdown with the fixed plan headings.' },
+    },
+    output: output(TASK_CREATE_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code === undefined
+        ? `Created ${value.task.id} [${value.task.status}] ${value.task.title}. updatedAt=${value.task.updatedAt}; session=${value.session ? `${value.session.sessionId} (${value.session.title})` : value.sessionError ? `error: ${value.sessionError}` : 'none'}; docs: ${value.task.docs.map((doc) => `${doc.kind}(hash=${doc.hash})`).join(', ') || 'none'}; capture missing: ${value.capture.missing.join(', ') || 'none'}; mvc=${value.capture.mvc}`
+        : errorText(value),
+    }]),
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        const useCurrent = args.session === 'current'
+        const session = useCurrent ? { id: agent.session.id } : null
+        const origin = {
+          kind: 'session',
+          sessionId: agent.session.id,
+          seq: typeof agent.session.seq === 'number' ? agent.session.seq : undefined,
+          at: new Date().toISOString(),
+        }
+        const input = {
+          title: args.title,
+          description: args.description,
+          tags: args.tags,
+          priority: args.priority === 'none' ? null : args.priority,
+          status: args.status ?? 'todo',
+          session,
+          origin,
+          background: args.background,
+          plan: args.plan,
+        }
+        const agentPreset = ctx.get('agentPresets')?.composedPreset?.(agent.ctx)
+        return service.create(project, input, 'ai', undefined, {
+          createSession: !useCurrent,
+          agentPreset: typeof agentPreset === 'string' ? agentPreset : undefined,
+        })
+      })
+    },
+    presentCall: (args) => present(`Create task: ${args.title}`, 'other'),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'task_update',
+    description: UPDATE_DESCRIPTION,
+    parameters: {
+      id: { type: 'string', required: true },
+      expectedUpdatedAt: { type: 'string', required: true, description: 'updatedAt from the latest task_view result.' },
+      status: { type: 'string', enum: ['todo', 'in_progress', 'blocked', 'review', 'abandoned'], description: 'done is user-only; submit review instead.' },
+      title: { type: 'string' },
+      description: { type: 'string' },
+      tags: { type: 'array', items: { type: 'string' }, description: 'Full replacement when present.' },
+      priority: { type: 'string', enum: ['P0', 'P1', 'P2', 'none'] },
+      blockedReason: { type: 'string', description: 'Required when status is blocked.' },
+      session: { type: 'string', enum: ['new', 'current', 'none'], description: 'new provisions a dedicated execution Session; current links the caller Session; none unlinks when the status allows it.' },
+      note: { type: 'string', description: 'Required when moving review back to in_progress.' },
+    },
+    output: output(TASK_UPDATE_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code === undefined
+        ? `${value.task.id} -> [${value.task.status}] ${value.task.title}; updatedAt=${value.task.updatedAt}${value.session ? `; session=${value.session.sessionId} (${value.session.title})` : ''}${value.sessionError ? `; sessionError=${value.sessionError}` : ''}`
+        : errorText(value),
+    }]),
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        if (args.session === 'new') {
+          const current = await service.detail(project, args.id)
+          if (current.task.updatedAt !== args.expectedUpdatedAt) {
+            throw new BoardError('conflict', 'task changed; call task_view and retry', {
+              id: args.id,
+              currentUpdatedAt: current.task.updatedAt,
+            })
+          }
+          const agentPreset = ctx.get('agentPresets')?.composedPreset?.(agent.ctx)
+          return service.provisionForTask(project, args.id, {
+            start: args.status === 'in_progress',
+            agentPreset: typeof agentPreset === 'string' ? agentPreset : undefined,
+            actor: 'ai',
+          })
+        }
+        const patch = {
+          expectedUpdatedAt: args.expectedUpdatedAt,
+          status: args.status,
+          title: args.title,
+          description: args.description,
+          tags: args.tags,
+          priority: args.priority === 'none' ? null : args.priority,
+          blockedReason: args.blockedReason,
+          note: args.note,
+        }
+        if (args.session === 'current') patch.session = { id: agent.session.id }
+        if (args.session === 'none') patch.session = null
+        return service.update(project, args.id, patch, 'ai')
+      })
+    },
+    presentCall: (args) => present(`Update task ${args.id}`, 'other', args.id),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'task_doc',
+    description: DOC_DESCRIPTION,
+    parameters: {
+      id: { type: 'string', required: true },
+      kind: { type: 'string', required: true, enum: ['background', 'plan', 'progress'] },
+      action: { type: 'string', required: true, enum: ['write', 'append'] },
+      content: { type: 'string', required: true, description: 'Markdown, at most 64 KiB; do not paste whole conversations.' },
+      expectedHash: { type: 'string', description: 'docs[].hash from task_view; required to replace an existing background/plan.' },
+    },
+    output: output(TASK_DOC_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code === undefined
+        ? `Wrote ${value.path} (${value.bytes} bytes, hash=${value.hash})`
+        : errorText(value),
+    }]),
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        return service.writeDoc(project, args.id, {
+          kind: args.kind,
+          action: args.action,
+          content: args.content,
+          expectedHash: args.expectedHash,
+          actor: 'ai',
+        })
+      })
+    },
+    presentCall: (args) => present(`Write ${args.kind} ${args.id}`, 'other', args.id),
+  }))
+
+}
