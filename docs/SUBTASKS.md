@@ -4,6 +4,7 @@
 > Product brief: [briefs/subtasks.md](briefs/subtasks.md) (problem, not-doing, success signal, verdict).
 > Scope: one level of subtasks under an existing task, across the board UI, agent tools, HTTP API, and storage.
 > Review: this revision incorporates two adversarial review rounds. The main changes are a visibility-only problem, a measurable success signal, a defer exit that preserves I5, a bounded projection (≤50 total children), a drawer fed by `/task` and never closed by search, and the full write-path/guard inventory.
+> Review status: two independent adversarial reviews (product/UX and technical/architecture). No open P0. Paper score: 8.5–8.8 / A. The A+ gate (every dimension ≥9) requires the six-week dogfood evidence in the brief (≥10 parents entering `in_progress`, per-child abandonment/deferral counts, visibility checks, prompt token snapshot); A+ is not a documentation claim.
 
 ## 1. Recommendation
 
