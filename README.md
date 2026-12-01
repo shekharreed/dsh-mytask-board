@@ -159,6 +159,7 @@ The patch also accepts `generateIndex` and `turnTail`; they are reserved for the
 - [docs/DETAIL.md](docs/DETAIL.md) — Plugin Manager detail page.
 - [docs/SUBTASKS.md](docs/SUBTASKS.md) — one-level subtasks design proposal.
 - [docs/briefs/subtasks.md](docs/briefs/subtasks.md) — subtask product brief (problem, not-doing, success signal, verdict).
+- [docs/SUBTASKS-BASELINE.md](docs/SUBTASKS-BASELINE.md) — pre-P0 baseline for the subtask success signal.
 
 ## Development
 

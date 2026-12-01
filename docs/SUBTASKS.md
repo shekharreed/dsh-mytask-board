@@ -4,6 +4,7 @@
 > Product brief: [briefs/subtasks.md](briefs/subtasks.md) (problem, not-doing, success signal, verdict).
 > Scope: one level of subtasks under an existing task, across the board UI, agent tools, HTTP API, and storage.
 > Review: this revision incorporates two adversarial review rounds. The main changes are a visibility-only problem, a measurable success signal, a defer exit that preserves I5, a bounded projection (≤50 total children), a drawer fed by `/task` and never closed by search, and the full write-path/guard inventory.
+> Baseline: [SUBTASKS-BASELINE.md](SUBTASKS-BASELINE.md) (pre-P0 aggregates, six-week window, script).
 > Review status: two independent adversarial reviews (product/UX and technical/architecture). No open P0. Paper score: 8.5–8.8 / A. The A+ gate (every dimension ≥9) requires the six-week dogfood evidence in the brief (≥10 parents entering `in_progress`, per-child abandonment/deferral counts, visibility checks, prompt token snapshot); A+ is not a documentation claim.
 
 ## 1. Recommendation
@@ -345,6 +346,7 @@ Tabs: **Overview / Subtasks (n) / Documents**. The signed Activity tab is **not*
 | API | `/state?query=` by T-id (parent and child), title, description; `/task` includes `recentHistory`; actions with guards; `task.defer` user-only + `expectedRevision` + progress copy; restore-all; 400/409 bodies; owner-only 403; uppercase `INVALID_TRANSITION` never 500 |
 | Client smoke | Pure `__test` helpers for row ordering, action-disabled state, and select-option gating (in_progress without parent session; blocked needs a reason); Subtasks tab, add input, native status control, expander, inline reason editor, defer, restore-all, review/done banner, promote, empty state, all new locale keys in both dictionaries. The stub-React harness cannot render the drawer; do not claim rendered coverage. |
 | Tool/prompt snapshot | Tool descriptions and prompt section text snapshotted; measured token counts for **both** budgets (≤120-word section, ≤600-token tools) using the Host token meter; snapshot the text hash + counts |
+| Baseline | `scripts/subtask-baseline.mjs` runs on the live board before P0 and after P0; the post-P0 version adds per-parent status changes, per-child completion/abandonment/deferral, and the six-week n count |
 | E2E | Parent + 3 children → complete → review → done; blocked child surfaces; defer; promote; cascade abandon; parent unbind rejection; old v1 board loads; drawer stays open across a query |
 
 **Acceptance checklist:**

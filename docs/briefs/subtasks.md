@@ -15,6 +15,7 @@ Evidence (observed, not surveyed): the live `appbase-cordis` board holds 16 task
 - Reparenting, dependencies, estimates, assignees, bulk actions, and drag-reorder in P0.
 - Subtask cards in board columns by default. The board stays parent-only; children are managed in the task drawer.
 - Per-subtask tags, priority, and documents in P0.
+- Review/acceptance throughput — the observed review backlog (five tasks, 2.6-day median) is out of scope; this feature tracks work, it does not change acceptance speed.
 
 ## Success signal
 
