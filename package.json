@@ -1,6 +1,6 @@
 {
   "name": "dsh-mytask-board",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Project task board for DeepSeek Harness: per-workspace tasks, sessions, docs, and agent tools",
   "license": "MIT",
