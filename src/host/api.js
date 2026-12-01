@@ -1,7 +1,7 @@
 /**
  * HTTP surface on the shared `/api` carrier. Exact Fetch routes are owner-only
  * and authenticated by the carrier; no custom webServer resource is used.
- * @module @local/task-board/api
+ * @module dsh-mytask-board/api
  */
 
 import { BoardError } from '../core/board.js'

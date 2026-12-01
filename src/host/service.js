@@ -1,6 +1,6 @@
 /**
  * Task-board Host service shared by HTTP actions and agent tools.
- * @module @local/task-board/service
+ * @module dsh-mytask-board/service
  */
 
 import { randomUUID } from 'node:crypto'

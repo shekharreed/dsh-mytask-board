@@ -1,8 +1,8 @@
-# dsh-task-board
+# dsh-mytask-board
 
 A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags, an optional dedicated execution Session, and background / plan / progress Markdown documents. Agents drive the board through `task_*` tools; the Web GUI adds a **Tasks** panel, a session-header chip, and a status-aware post-turn action row.
 
-> **Status:** local development bundle. It is installed into a DSH profile as a `link:` dependency and has no published release yet.
+> **Status:** version 0.2.0. Install from npm, a tagged release, or a local checkout.
 
 ## Features
 
@@ -24,7 +24,19 @@ A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags,
 
 ## Installation
 
-The `web` profile installs this package from the local checkout as a `link:` dependency:
+From npm:
+
+```bash
+plugin_manager install_bundle dsh-mytask-board
+```
+
+From a tagged release:
+
+```bash
+plugin_manager install_bundle github:shekharreed/dsh-mytask-board#v0.2.0
+```
+
+For local development, install the checkout as a `link:` dependency:
 
 ```bash
 plugin_manager install_bundle: <this checkout>
@@ -32,8 +44,6 @@ plugin_manager install_bundle: <this checkout>
 
 - Host tools and HTTP routes reload when the profile recomposes.
 - After editing `client.js`, refresh the Web page; Client HMR may pick it up automatically.
-
-A published install (git tag or npm) is not configured yet.
 
 ## Usage
 
@@ -160,4 +170,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and test comman
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 dsh-task-board contributors.
+[MIT](LICENSE). Copyright (c) 2026 dsh-mytask-board contributors.

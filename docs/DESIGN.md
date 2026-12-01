@@ -946,7 +946,7 @@ Run 2 weeks of dogfood after P0a1 per §1.5; record and compare against the thre
 
 ## Appendix C: P0a1 Implementation Record (2026-11-26)
 
-- Location: this repository's root (bundle `@local/task-board`, installed into the web profile via Plugin Manager as a local `link:`).
+- Location: this repository's root (bundle `dsh-mytask-board`, installed into the web profile via Plugin Manager as a local `link:`).
 - Host: `src/core/board.js` (pure logic), `src/host/store.js` (atomic writes/file locks/backups), `src/host/service.js`, `src/host/tools.js` (5 tools + prompt), `src/host/api.js` (5 precise `/api/task-board/*` routes).
 - Client: `client.js` (Tasks main panel, sidebar icon, session chip, turn-tail, details/document editing, create-task dialog, search/tag filtering/sorting).
 - Tests: `node --test test/*.test.js` → 33/33 pass (including concurrent creation, document hash conflicts, AI done rejection, corrupt files not overwritten, client module smoke, independent session creation/binding with the origin/execution relation, the rich-brief builder's fixed sections/missing document/truncation/missing one document, wiring tests for blank prefill/no injection for non-blank, project-selection persistence, capability-map association/read/path guard/sandbox CSP, and the wiring assertion that the map Tab is already connected to the tree returned by BoardPanel).

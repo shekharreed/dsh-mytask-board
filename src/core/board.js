@@ -2,7 +2,7 @@
  * Pure task-board domain: schema, status rules, capture parsing, project paths.
  * This module must not import any `@deepseek-ai/*` package so plain Node tests
  * can load it without the Host's profile resolution bootstrap.
- * @module @local/task-board/core
+ * @module dsh-mytask-board/core
  */
 
 import { createHash } from 'node:crypto'

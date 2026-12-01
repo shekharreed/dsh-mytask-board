@@ -4,7 +4,7 @@
  * locally linked profile bundle, so this bundle vendors the same two
  * primitives with the same semantics (temp+rename, `wx` lock, PID takeover).
  * MIT-licensed behavior adapted from `@deepseek-ai/dsh-atomic-write`.
- * @module @local/task-board/atomic
+ * @module dsh-mytask-board/atomic
  */
 
 import { randomBytes } from 'node:crypto'

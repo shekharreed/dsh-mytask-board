@@ -3,7 +3,7 @@
  * the post-turn retention row. Plain JS + React from the browser module table.
  */
 window.__ModuleLoader__.load({
-  id: '@local/task-board',
+  id: 'dsh-mytask-board',
   factory(require) {
     const React = require('react')
     const h = React.createElement

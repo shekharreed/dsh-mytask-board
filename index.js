@@ -8,7 +8,7 @@ import { TaskBoardService } from './src/host/service.js'
 import { registerTools } from './src/host/tools.js'
 import { registerApi } from './src/host/api.js'
 
-export const name = 'task-board'
+export const name = 'dsh-mytask-board'
 
 /** Required registries; the board's data services resolve lazily. */
 export const inject = ['tools', 'systemPrompt']

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Changed
+
+- Renamed the package from `@local/task-board` to `dsh-mytask-board`. The module id changes, so this is a breaking bump.
+- Removed `private` from the package manifest so the bundle can be published to npm.
+- Added `repository`, `homepage`, `bugs`, and `author` metadata.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

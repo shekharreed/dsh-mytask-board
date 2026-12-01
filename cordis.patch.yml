@@ -1,6 +1,6 @@
 - insert:
     - id: task-board
-      name: '@local/task-board'
+      name: 'dsh-mytask-board'
       config:
         dataDirectory: .dsh/tasks
         generateIndex: false

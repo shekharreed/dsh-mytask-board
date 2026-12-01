@@ -2,7 +2,7 @@
 
 > Read date: 2026-11-26. Source-level reading: `dsh-taskboard@0.10.1` (cloader), `dsh-task-board@0.1.0` (scwlkq), `dsh-project-tasks` (hyper-open).
 > All other plugins were read only at README/metadata level; such entries are marked "README-level" in this document.
-> Purpose: to inform tradeoffs for our own `@local/task-board`, not to recommend a direct replacement.
+> Purpose: to inform tradeoffs for our own `dsh-mytask-board`, not to recommend a direct replacement.
 
 ## 1. Conclusion
 

@@ -1,7 +1,7 @@
 /**
  * Host-side board file store. Uses the shipped atomic write + cross-process
  * lock primitives; pure domain logic stays in `src/core/board.js`.
- * @module @local/task-board/store
+ * @module dsh-mytask-board/store
  */
 
 import { copyFile, mkdir, readFile } from 'node:fs/promises'

@@ -1,6 +1,6 @@
 /**
  * Model-facing task tools and the shared guidance section.
- * @module @local/task-board/tools
+ * @module dsh-mytask-board/tools
  */
 
 import { BoardError, countByStatus, MAX_TITLE, STATUSES, taskSummary } from '../core/board.js'
