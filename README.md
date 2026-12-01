@@ -157,6 +157,8 @@ The patch also accepts `generateIndex` and `turnTail`; they are reserved for the
 - [docs/REFERENCE-ANALYSIS.md](docs/REFERENCE-ANALYSIS.md) — comparison with related task-board plugins.
 - [docs/CAPABILITY-MAP-TAB.md](docs/CAPABILITY-MAP-TAB.md) — capability-map tab design and security notes.
 - [docs/DETAIL.md](docs/DETAIL.md) — Plugin Manager detail page.
+- [docs/SUBTASKS.md](docs/SUBTASKS.md) — one-level subtasks design proposal.
+- [docs/briefs/subtasks.md](docs/briefs/subtasks.md) — subtask product brief (problem, not-doing, success signal, verdict).
 
 ## Development
 
