@@ -2,7 +2,7 @@
 
 A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags, an optional dedicated execution Session, and background / plan / progress Markdown documents. Agents drive the board through `task_*` tools; the Web GUI adds a **Tasks** panel, a session-header chip, and a status-aware post-turn action row.
 
-> **Status:** version 0.2.0. Install from npm, a tagged release, or a local checkout.
+> **Status:** version 0.2.1. Install from npm, a tagged release, or a local checkout.
 
 ## Features
 
@@ -24,26 +24,52 @@ A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags,
 
 ## Installation
 
-From npm:
+The package is published as [`dsh-mytask-board`](https://www.npmjs.com/package/dsh-mytask-board) on npm.
 
-```bash
-plugin_manager install_bundle dsh-mytask-board
+### Web UI
+
+Open **Plugins**, choose **Add plugin**, enter `dsh-mytask-board`, and select **Install**. A newly installed bundle is enabled by default; confirm it under **Installed plugins**. The same field also accepts a git tag (`github:shekharreed/dsh-mytask-board#v0.2.1`) or a local checkout (`link:/path/to/dsh-mytask-board`).
+
+### Agent
+
+Ask the DSH agent to install the bundle; it calls the `plugin_manager` tool:
+
+```json
+{ "action": "install_bundle", "target": "dsh-mytask-board" }
 ```
 
-From a tagged release:
+Use a version, a git tag, or a local checkout by changing the target:
 
-```bash
-plugin_manager install_bundle github:shekharreed/dsh-mytask-board#v0.2.0
+```json
+{ "action": "install_bundle", "target": "dsh-mytask-board@0.2.1" }
+{ "action": "install_bundle", "target": "github:shekharreed/dsh-mytask-board#v0.2.1" }
+{ "action": "install_bundle", "target": "link:/path/to/dsh-mytask-board" }
 ```
 
-For local development, install the checkout as a `link:` dependency:
+### CLI
+
+`dsh plugin` forwards to pnpm in the profile and installs the package only. Enable the bundle afterwards in **Plugins** (or with the `plugin_manager` action `set_bundle`).
 
 ```bash
-plugin_manager install_bundle: <this checkout>
+dsh plugin --profile web add dsh-mytask-board
 ```
 
-- Host tools and HTTP routes reload when the profile recomposes.
-- After editing `client.js`, refresh the Web page; Client HMR may pick it up automatically.
+For a git tag or a local checkout:
+
+```bash
+dsh plugin --profile web add github:shekharreed/dsh-mytask-board#v0.2.1
+dsh plugin --profile web add link:/path/to/dsh-mytask-board
+```
+
+Verify or remove the dependency:
+
+```bash
+dsh plugin --profile web why dsh-mytask-board
+dsh plugin --profile web remove dsh-mytask-board
+```
+
+Host tools and HTTP routes reload when the profile recomposes. After editing `client.js`, refresh the Web page; Client HMR may pick it up automatically.
+
 
 ## Usage
 
