@@ -2,7 +2,7 @@
 
 A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags, an optional dedicated execution Session, and background / plan / progress Markdown documents. Agents drive the board through `task_*` tools; the Web GUI adds a **Tasks** panel, a session-header chip, and a status-aware post-turn action row.
 
-> **Status:** version 0.2.1. Install from npm, a tagged release, or a local checkout.
+> **Status:** version 0.2.2. Install from npm, a tagged release, or a local checkout.
 
 ## Features
 
@@ -28,7 +28,7 @@ The package is published as [`dsh-mytask-board`](https://www.npmjs.com/package/d
 
 ### Web UI
 
-Open **Plugins**, choose **Add plugin**, enter `dsh-mytask-board`, and select **Install**. A newly installed bundle is enabled by default; confirm it under **Installed plugins**. The same field also accepts a git tag (`github:shekharreed/dsh-mytask-board#v0.2.1`) or a local checkout (`link:/path/to/dsh-mytask-board`).
+Open **Plugins**, choose **Add plugin**, enter `dsh-mytask-board`, and select **Install**. A newly installed bundle is enabled by default; confirm it under **Installed plugins**. The same field also accepts a git tag (`github:shekharreed/dsh-mytask-board#v0.2.2`) or a local checkout (`link:/path/to/dsh-mytask-board`).
 
 ### Agent
 
@@ -41,8 +41,8 @@ Ask the DSH agent to install the bundle; it calls the `plugin_manager` tool:
 Use a version, a git tag, or a local checkout by changing the target:
 
 ```json
-{ "action": "install_bundle", "target": "dsh-mytask-board@0.2.1" }
-{ "action": "install_bundle", "target": "github:shekharreed/dsh-mytask-board#v0.2.1" }
+{ "action": "install_bundle", "target": "dsh-mytask-board@0.2.2" }
+{ "action": "install_bundle", "target": "github:shekharreed/dsh-mytask-board#v0.2.2" }
 { "action": "install_bundle", "target": "link:/path/to/dsh-mytask-board" }
 ```
 
@@ -57,7 +57,7 @@ dsh plugin --profile web add dsh-mytask-board
 For a git tag or a local checkout:
 
 ```bash
-dsh plugin --profile web add github:shekharreed/dsh-mytask-board#v0.2.1
+dsh plugin --profile web add github:shekharreed/dsh-mytask-board#v0.2.2
 dsh plugin --profile web add link:/path/to/dsh-mytask-board
 ```
 

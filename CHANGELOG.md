@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-07
+
 ### Fixed
 
 - A new conversation no longer inherits a task's reserved blank Session. Task Sessions stay outside Workspace membership until their first turn; DSH's New Session action only reuses blank Sessions already attached to the Workspace. Existing blank task Sessions are detached when the plugin starts or the board state loads.
