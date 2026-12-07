@@ -61,6 +61,12 @@ export class TaskBoardService {
     this._workspaceRegistry = workspaceRegistry
     this._workingDirectory = workingDirectory
     this._sessions = sessions
+    // Task Sessions stay out of Workspace membership until their first turn.
+    // DSH reuses any blank Session already attached to a Workspace as the
+    // target of "New Session"; a reserved task Session must not be eligible.
+    this._reservedSessions = new Set()
+    this._repairing = undefined
+    this._sessionHeaders = undefined
   }
 
   /** @returns {any} */
@@ -86,6 +92,16 @@ export class TaskBoardService {
   /** @returns {any} */
   get sessionTitle() {
     return this.ctx?.get?.('sessionTitle')
+  }
+
+  /** @returns {any} */
+  get sessionQuery() {
+    return this.ctx?.get?.('sessionQuery')
+  }
+
+  /** @returns {any} */
+  get projectionCache() {
+    return this.ctx?.get?.('sessionProjectionCache')
   }
 
   /** @param {Project} project */
@@ -154,7 +170,9 @@ export class TaskBoardService {
 
   /** @param {Project} project */
   async state(project) {
-    return this.projected(project, await this.board(project))
+    const board = await this.board(project)
+    try { await this.reconcileTaskSessions(project, board) } catch { /* best effort */ }
+    return this.projected(project, board)
   }
 
   /**
@@ -278,6 +296,8 @@ export class TaskBoardService {
 
   /**
    * Provision a new dedicated execution Session for one task.
+   * The Session is created outside Workspace membership so the blank-session
+   * reuse of the "New Session" action cannot claim it before its first turn.
    * @param {Project} project
    * @param {ReturnType<typeof taskDetail>} task
    * @param {string | undefined} agentPreset
@@ -292,16 +312,11 @@ export class TaskBoardService {
       const requestedId = `session-${randomUUID()}`
       const created = await controller.create({
         sessionId: requestedId,
-        workspaceId: project.workspaceId,
+        cwd: project.path,
         ...(agentPreset === undefined ? {} : { agentPreset }),
       })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
-      try {
-        const workspace = await this.workspaceRegistry?.resolveByPath?.(project.path)
-        await workspace?.attachSession?.(sessionId)
-      } catch {
-        // A missing Workspace attachment does not prevent the dedicated Session from opening.
-      }
+      await this.reserveSession(project, sessionId)
       const title = `${task.id} · ${task.title}`
       const session = this.sessions?.get?.(sessionId)
       if (session !== undefined) {
@@ -311,6 +326,165 @@ export class TaskBoardService {
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) }
     }
+  }
+
+  /**
+   * Keep one task Session out of its Workspace until its first turn starts.
+   * @param {Project} project
+   * @param {string} sessionId
+   */
+  async reserveSession(project, sessionId) {
+    this._reservedSessions.add(sessionId)
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined || typeof workspace.detachSession !== 'function') return
+    try {
+      await workspace.detachSession(sessionId)
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not detach reserved Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * Reattach a reserved task Session once its first turn starts. A Session
+   * that never sends a turn never enters Workspace membership, so it cannot
+   * be picked up as a fresh conversation.
+   * @param {any} session
+   */
+  async onTurnStart(session) {
+    const sessionId = session?.id
+    if (typeof sessionId !== 'string' || !this._reservedSessions.has(sessionId)) return
+    const cwd = typeof session.header?.cwd === 'string' ? session.header.cwd : undefined
+    if (cwd === undefined) return
+    const workspaces = this.workspaceRegistry?.list?.() ?? []
+    const workspace = longestPrefix(workspaces, cwd)
+    if (workspace === undefined) return
+    if (workspace.sessionIds?.includes?.(sessionId)) {
+      this._reservedSessions.delete(sessionId)
+      return
+    }
+    if (typeof workspace.attachSession !== 'function') return
+    try {
+      await workspace.attachSession(sessionId)
+      this._reservedSessions.delete(sessionId)
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not attach reserved Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /**
+   * Read whether one Session has started no turn.
+   * @param {string} sessionId
+   * @param {any} [header]
+   * @returns {Promise<boolean | undefined>} true/false when known, undefined otherwise.
+   */
+  async sessionBlank(sessionId, header) {
+    const live = this.sessions?.get?.(sessionId)
+    if (live !== undefined) {
+      try {
+        const metadata = this.sessionQuery?.getListMetadata?.(live)
+        if (metadata !== undefined) return metadata.blank === true
+      } catch { /* fall through to the persisted face */ }
+    }
+    if (header !== undefined && this.projectionCache !== undefined) {
+      try {
+        const block = this.projectionCache.cachedSnapshot?.(header, ['sessionListMetadata'])
+        const metadata = block?.values?.sessionListMetadata
+        if (metadata !== undefined) return metadata.blank === true
+      } catch { /* fall through to the log */ }
+    }
+    try {
+      const snapshot = await this.sessionQuery?.readSession?.(sessionId)
+      if (snapshot?.events !== undefined) return !snapshot.events.some((event) => event.type === 'turn/start')
+    } catch { /* unknown */ }
+    return undefined
+  }
+
+  /** @returns {Promise<Map<string, any>>} */
+  async sessionHeaders() {
+    if (this._sessionHeaders !== undefined) return this._sessionHeaders
+    const query = this.sessionQuery
+    if (query === undefined || typeof query.listSessions !== 'function') return new Map()
+    try {
+      const records = await query.listSessions()
+      this._sessionHeaders = new Map(records.map((record) => [record.header.id, record.header]))
+      return this._sessionHeaders
+    } catch {
+      return new Map()
+    }
+  }
+
+  /**
+   * Keep blank task Sessions out of Workspace membership and re-group used
+   * ones that an earlier repair detached. A blank task Session stays out of
+   * the registry so the DSH "New Session" action cannot claim it; a used one
+   * is a normal workspace conversation again.
+   * @param {Project} project
+   * @param {any} board
+   * @param {Map<string, any>} [headers]
+   */
+  async reconcileTaskSessions(project, board, headers) {
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined) return
+    const attached = new Set(workspace.sessionIds ?? [])
+    const sessionIds = []
+    for (const task of board.tasks) {
+      const sessionId = task.session?.id
+      if (typeof sessionId === 'string') sessionIds.push(sessionId)
+    }
+    if (sessionIds.length === 0) return
+    const headerMap = headers === undefined ? await this.sessionHeaders() : headers
+    const seen = new Set()
+    for (const sessionId of sessionIds) {
+      if (seen.has(sessionId)) continue
+      seen.add(sessionId)
+      // Unknown blankness is not enough to move a Session: a used Session
+      // must stay grouped with its Workspace.
+      const blank = await this.sessionBlank(sessionId, headerMap.get(sessionId))
+      if (blank === undefined) continue
+      if (blank) {
+        this._reservedSessions.add(sessionId)
+        if (!attached.has(sessionId) || typeof workspace.detachSession !== 'function') continue
+        try {
+          await workspace.detachSession(sessionId)
+          attached.delete(sessionId)
+        } catch (error) {
+          this.ctx?.logger?.warn?.(`task-board: could not detach blank Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+        continue
+      }
+      this._reservedSessions.delete(sessionId)
+      if (attached.has(sessionId) || typeof workspace.attachSession !== 'function') continue
+      try {
+        await workspace.attachSession(sessionId)
+        attached.add(sessionId)
+      } catch (error) {
+        this.ctx?.logger?.warn?.(`task-board: could not attach used Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  /**
+   * Startup repair: reconcile task Sessions already attached to a Workspace
+   * by an older plugin build. Idempotent.
+   */
+  async repairReservedSessions() {
+    if (this._repairing !== undefined) return this._repairing
+    this._repairing = (async () => {
+      const workspaces = this.workspaceRegistry?.list?.() ?? []
+      if (workspaces.length === 0) return
+      const headers = await this.sessionHeaders()
+      for (const workspace of workspaces) {
+        const project = { workspaceId: workspace.id, name: workspace.title, path: workspace.path }
+        let board
+        try { board = await this.store.readBoard(project.path, this.meta(project)) } catch { continue }
+        try { await this.reconcileTaskSessions(project, board, headers) } catch { /* best effort */ }
+      }
+    })().catch((error) => {
+      this.ctx?.logger?.warn?.(`task-board: could not repair reserved Sessions: ${error instanceof Error ? error.message : String(error)}`)
+    }).finally(() => {
+      this._repairing = undefined
+    })
+    return this._repairing
   }
 
   /**

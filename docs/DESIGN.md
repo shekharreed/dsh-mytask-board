@@ -506,6 +506,8 @@ The state set and field structure are not configurable. `generateIndex` is off b
 
 If any spike fails: reduce scope according to the degradation in §4.8, and do not write unverified mechanisms as commitments. Archival predicate: use live + the `workspaceRegistry` archived set; if there is no public `isArchived`, confirm in spike #1 whether the live check already excludes archived sessions.
 
+**Implementation note (2026-12-07) — reserved Session reuse.** DSH's New Session flow reuses any blank Session that is already a member of the current Workspace (`createInWorkspace` checks `workspace.sessionIds`). A dedicated task Session created as a normal Workspace member is therefore blank, hidden, and eligible: the next New Session inherits its `T-XXXX · title` and board link even though the user started an unrelated conversation. The implementation now creates a reserved Session with `cwd` (not `workspaceId`), detaches it from the Workspace until its first `turn/start`, and reconciles existing blank task Sessions on startup and board load (used detached Sessions are reattached). Board and document links are unaffected, because task lookup resolves the Session through its `cwd`.
+
 ## 5. Functional Specification and Traceability
 
 ### 5.0 Traceability Matrix (Problem → Feature → Acceptance → Signal)

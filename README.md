@@ -8,7 +8,7 @@ A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags,
 
 - **Workspace-scoped storage** — everything lives in `<workspace>/.dsh/tasks/`; `board.json` is the single index and documents are plain Markdown.
 - **Five agent tools** — `task_list`, `task_view`, `task_create`, `task_update`, `task_doc`.
-- **Dedicated execution Session** — `task_create` provisions a new Session in the same Workspace by default and records the calling Session as `origin`; `session: current` links the current conversation instead.
+- **Dedicated execution Session** — `task_create` provisions a new Session in the same Workspace by default and records the calling Session as `origin`; `session: current` links the current conversation instead. A reserved Session stays outside Workspace membership until its first turn, so DSH's **New Session** action never reuses it as a fresh conversation.
 - **Explicit lifecycle** — the agent may advance a task up to `review`; only the user can approve `done`; `blocked` requires a reason; `in_progress` requires a linked Session.
 - **Capture from documents** — background and plan are parsed from fixed Markdown headings, so the model cannot self-report completeness.
 - **Safe concurrent writes** — atomic writes with `fsync` before rename, a cross-process file lock, a monotonic `revision`, and per-document SHA-256 etags.

@@ -18,23 +18,47 @@ async function fixture() {
   }
   const created = new Map()
   const attached = []
-  const renamed = []
+  const detached = []
+  const requests = []
+  let blank = false
+  const workspace = {
+    id: 'ws-1',
+    path: dir,
+    title: 'test',
+    sessionIds: [],
+    async attachSession(id) {
+      attached.push(id)
+      if (!workspace.sessionIds.includes(id)) workspace.sessionIds.push(id)
+    },
+    async detachSession(id) {
+      detached.push(id)
+      workspace.sessionIds = workspace.sessionIds.filter((item) => item !== id)
+    },
+  }
   const ctx = {
     get(name) {
       if (name === 'workspaceRegistry') {
         return {
-          list: () => [{ id: 'ws-1', path: dir, title: 'test' }],
-          get: (id) => id === 'ws-1' ? { id: 'ws-1', path: dir, title: 'test' } : undefined,
-          resolveByPath: async () => ({ attachSession: async (id) => { attached.push(id) } }),
+          list: () => [workspace],
+          get: (id) => id === 'ws-1' ? workspace : undefined,
+          resolveByPath: async () => workspace,
         }
       }
       if (name === 'workingDirectory') return { get: () => dir }
       if (name === 'sessions') return { get: (id) => id === 'session-1' ? session : created.get(id) }
+      if (name === 'sessionQuery') {
+        return {
+          getListMetadata: () => ({ blank, lastPromptAt: blank ? null : 1 }),
+          listSessions: async () => [{ header: { id: 'session-1', cwd: dir } }],
+          readSession: async () => ({ events: [] }),
+        }
+      }
       if (name === 'sessionController') {
         return {
           async create(request) {
+            requests.push(request)
             const id = request.sessionId ?? 'session-new'
-            created.set(id, { id, seq: 0, header: { cwd: dir, delegationDepth: 0 } })
+            created.set(id, { id, seq: 0, header: { cwd: request.cwd ?? dir, delegationDepth: 0 } })
             return { sessionId: id, ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }) }
           },
         }
@@ -45,9 +69,13 @@ async function fixture() {
       return undefined
     },
   }
+  const renamed = []
   const service = new TaskBoardService({ store, ctx })
   const project = service.resolveForAgent({ session })
-  return { dir, store, service, project, session, created, attached, renamed }
+  return {
+    dir, store, service, project, session, created, attached, detached, requests, renamed, workspace,
+    setBlank: (value) => { blank = value },
+  }
 }
 
 test('create: board + docs + capture, list state', async () => {
@@ -171,7 +199,7 @@ test('corrupt board is reported without overwrite', async () => {
 
 
 test('createSession: task gets a dedicated Session, origin stays the caller', async () => {
-  const { dir, service, project, created, attached, renamed } = await fixture()
+  const { dir, service, project, created, attached, detached, requests, renamed, workspace } = await fixture()
   try {
     const result = await service.create(project, {
       title: '独立会话任务',
@@ -183,13 +211,94 @@ test('createSession: task gets a dedicated Session, origin stays the caller', as
     assert.equal(result.task.origin.sessionId, 'session-1')
     assert.equal(result.task.status, 'todo')
     assert.ok(created.has(result.session.sessionId))
-    assert.deepEqual(attached, [result.session.sessionId])
+    assert.equal(requests[0].cwd, dir)
+    assert.equal(requests[0].workspaceId, undefined)
+    assert.deepEqual(attached, [])
+    assert.deepEqual(detached, [result.session.sessionId])
+    assert.equal(workspace.sessionIds.includes(result.session.sessionId), false)
     assert.equal(renamed[0].title, 'T-0001 · 独立会话任务')
     const originTasks = await service.sessionTasks('session-1')
     assert.equal(originTasks.tasks[0].relation, 'origin')
     assert.equal(originTasks.tasks[0].session.id, result.session.sessionId)
     const executionTasks = await service.sessionTasks(result.session.sessionId)
     assert.equal(executionTasks.tasks[0].relation, 'execution')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('reserved Session attaches to its Workspace on the first turn', async () => {
+  const { dir, service, project, attached, detached, workspace } = await fixture()
+  try {
+    const task = await service.create(project, { title: 'attach on turn' }, 'ai')
+    const result = await service.provisionForTask(project, task.task.id, { actor: 'user' })
+    const sessionId = result.session.sessionId
+    assert.ok(detached.includes(sessionId))
+    assert.equal(workspace.sessionIds.includes(sessionId), false)
+    await service.onTurnStart({ id: sessionId, header: { cwd: dir } })
+    assert.deepEqual(attached, [sessionId])
+    assert.ok(workspace.sessionIds.includes(sessionId))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('state releases a blank task Session attached by an older build', async () => {
+  const { dir, service, project, attached, detached, workspace, setBlank } = await fixture()
+  try {
+    const task = await service.create(project, { title: 'legacy blank', session: { id: 'session-1' }, status: 'in_progress' }, 'user')
+    workspace.sessionIds = ['session-1']
+    setBlank(true)
+    const state = await service.state(project)
+    assert.equal(state.tasks[0].id, task.task.id)
+    assert.ok(detached.includes('session-1'))
+    assert.equal(workspace.sessionIds.includes('session-1'), false)
+    // A used task Session must stay grouped with its Workspace.
+    workspace.sessionIds = ['session-1']
+    setBlank(false)
+    await service.state(project)
+    assert.ok(workspace.sessionIds.includes('session-1'))
+    // A used Session detached by an earlier repair is re-grouped.
+    workspace.sessionIds = []
+    await service.state(project)
+    assert.ok(workspace.sessionIds.includes('session-1'))
+    assert.ok(attached.includes('session-1'))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('startup repair detaches a legacy blank task Session', async () => {
+  const { dir, service, project, detached, workspace, setBlank } = await fixture()
+  try {
+    await service.create(project, { title: 'legacy blank', session: { id: 'session-1' }, status: 'in_progress' }, 'user')
+    workspace.sessionIds = ['session-1']
+    setBlank(true)
+    await service.repairReservedSessions()
+    assert.ok(detached.includes('session-1'))
+    assert.equal(workspace.sessionIds.includes('session-1'), false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('New Session reuse cannot claim a reserved task Session', async () => {
+  const { dir, service, project, workspace } = await fixture()
+  try {
+    const result = await service.create(project, { title: 'reserved' }, 'ai', undefined, { createSession: true })
+    const reservedId = result.session.sessionId
+    // The selection DSH's New Session flow performs: any blank Session that
+    // is a Workspace member and shares its cwd is eligible for reuse.
+    const eligibleBlank = (session) => session.blank && session.cwd === dir && workspace.sessionIds.includes(session.id)
+    assert.equal(eligibleBlank({ id: reservedId, cwd: dir, blank: true }), false)
+    workspace.sessionIds.push('session-user-blank')
+    const userBlank = { id: 'session-user-blank', cwd: dir, blank: true }
+    assert.equal([{ id: reservedId, cwd: dir, blank: true }, userBlank].find(eligibleBlank).id, 'session-user-blank')
+    // Once the reserved Session actually starts, it is a normal non-blank
+    // workspace conversation and still cannot be reused as a New Session.
+    await service.onTurnStart({ id: reservedId, header: { cwd: dir } })
+    assert.ok(workspace.sessionIds.includes(reservedId))
+    assert.equal([{ id: reservedId, cwd: dir, blank: false }, userBlank].find(eligibleBlank).id, 'session-user-blank')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
