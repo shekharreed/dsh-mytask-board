@@ -23,9 +23,10 @@ export function apply(ctx, config = {}) {
     generateIndex: config.generateIndex === true,
     promptSection: config.promptSection !== false,
     turnTail: config.turnTail !== false,
+    worktreeRoot: typeof config.worktreeRoot === 'string' && config.worktreeRoot.length > 0 ? config.worktreeRoot : '.dsh/worktrees',
   }
   const store = new BoardStore({ dataDirectory: resolved.dataDirectory })
-  const service = new TaskBoardService({ store, ctx })
+  const service = new TaskBoardService({ store, ctx, config: { worktreeRoot: resolved.worktreeRoot } })
   registerTools(ctx, service, resolved)
   registerApi(ctx, service)
 

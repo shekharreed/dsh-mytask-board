@@ -139,7 +139,8 @@ milestone.start({
 | 步 | 动作 | 失败时 |
 |---|---|---|
 | 1 | 定位工作包（跨已关联里程碑） | `not_found`，整体失败 |
-| 2 | 若 `worktree && !exists`：`createWorktree` | **不中断**：写 `worktree.error` / `reason`，继续 |
+| 2a | 探测设计文件是否在基线中（CP1，只读） | 探测失败按「不存在」处理，仍可继续 |
+| 2b | 若 `worktree && !exists`：`createWorktree`（设计不在基线时自动 `mergeRef`） | **不中断**：写 `worktree.error` / `reason`，继续 |
 | 3 | 复用存活绑定，否则 `provisionMilestoneSession`（`cwd` = 工作区路径或 `project.path`） | `unavailable`，整体失败（工作区可能已建好，返回值里说明） |
 | 4 | 绑定写库（`withBoard`） | 冲突时重读一次再写 |
 | 5 | `workBrief(row, { worktree })` | 不可失败（纯函数） |
@@ -195,44 +196,72 @@ milestone.start({
 
 `milestone.brief` 也改为服务端探测（不接受前端传的布尔值），保证单次调用与一键链路口径一致。
 
-## 6. 交互流程
+## 6. 交互流程（已收敛）
 
-### 6.1 每行状态
+### 6.1 收敛原则
 
-```
-工作区：已创建 .dsh/worktrees/al1-sql-00a     会话：已绑定
-```
-未创建 → 灰色「未创建」；未绑定 → 「未绑定」。
+7 个控件里只有 1 个是主路径。收敛后每行只有 **1 个按钮 + 2 行事实**：
 
-### 6.2 主按钮（随状态变标签）
-
-| 状态 | 标签 | 行为 |
+| 类别 | 原来 | 收敛后 |
 |---|---|---|
-| IDLE / WORKTREE | **开工** | `milestone.start({ worktree: 勾选值, mergeDesign })` |
-| SESSION | **继续** | 同上（复用会话，不重复建） |
-| in-flight | 「准备中…」 | 禁用 |
+| 主路径 | 创建工作区 + 开工简报 + 打开会话（3 个按钮） | 1 个主按钮 |
+| 变体 | 「使用独立 worktree」勾选框 | 进菜单（只开会话） |
+| 变体 | 「先合并设计分支」勾选框 | **删除**，由 start 自动判断 |
+| 诊断 | 收起命令 / 命令块 / 复制 / 开工简报 | 进菜单，行内只留一行摘要 |
 
-### 6.3 次级菜单（▾）
+### 6.2 每行外观
 
 ```
-开工 ▾
-  ├ 打开会话（不建工作区）      → milestone.session
-  ├ 创建工作区（不开会话）      → milestone.claim
-  ├ 复制开工简报               → milestone.brief + 剪贴板
-  └ 复制命令                   → 本地 composeCommands
+AL1-SQL-00a  #22  open  medium  L1  关键路径
+[WP] AL1-SQL-00a · Mission gate glue for AL1 package locations
+owner gates unchecked: G1, G3
+
+工作区：未创建 · 会话：未绑定
+将创建 .dsh/worktrees/al1-sql-00a（分支 wp/al1-sql-00a）
+[ 开工 ▾ ]
 ```
 
-### 6.4 勾选项
+- 摘要行描述**将发生什么**（会不会写仓库、写到哪）；工作区已存在时该行消失，状态行显示路径。
+- 有设计分支 merge 时，摘要追加 `· 合入设计分支 origin/<ref>`，让人知道分支内容来源。
 
-- 「使用独立 worktree」默认**勾选**；取消勾选时主按钮退化为「只开会话」。
-- 「先合并设计分支」仅当该包 `designRef ≠ origin/main` 时出现。
+### 6.3 主按钮状态机
 
-### 6.5 失败与加载态
+| 状态 | 标签 | 是否写仓库 | 行为 |
+|---|---|---|---|
+| 工作区不存在 | **开工** | 是 | `milestone.start({ worktree: true })` |
+| 工作区存在、无会话 | **开工** | 否 | 同上，跳过创建 |
+| 有会话绑定 | **继续** | 否 | 打开已有会话；草稿非空则不覆盖 |
+| in-flight | 准备中… | — | 禁用 |
+
+### 6.4 菜单（▾ 更多）
+
+```
+▾ 更多
+  ├ 只开会话（不建工作区）   → milestone.session
+  ├ 只建工作区              → milestone.claim
+  ├ 复制开工简报            → milestone.brief + 剪贴板
+  └ 复制命令                → 本地 composeCommands
+```
+
+菜单是**文字**标签，不用裸图标：29 行的目录里可发现性优先。
+
+### 6.5 自动决策：不再有「先合并设计分支」勾选
+
+`milestone.start` 自己判断，规则只有一条：
+
+```
+设计文件在基线中存在 → 不 merge
+设计文件在基线中不存在 → merge origin/<designRef>
+```
+
+判断复用 CP1 探针（2–3 次只读 git），因此不需要用户点击「检查设计」也不必传任何开关。这样既少一个决策点，也避免「勾错导致分支内容不对」。
+
+### 6.6 失败与加载态
 
 - 主按钮 in-flight：禁用 + 文案「准备中…」；
-- 工作区失败：行内红字 + toast，会话仍打开（简报含手动命令与原因）；
-- 会话失败：行内红字，工作区状态照实显示（已建就显示已建）；
-- 打开会话后不覆盖非空草稿（沿用 `whenDraftExists: 'keep'`）。
+- 工作区失败（`branch-exists` / `path-exists` / 非 git 仓库）：会话**仍然打开**，摘要行改为红字「工作区创建失败：<原因>」，简报改写为手动命令；
+- 会话失败：行内红字，工作区状态照实显示；
+- 打开会话后不覆盖非空草稿（`whenDraftExists: 'keep'`）。
 
 ## 7. 路径与安全
 
@@ -253,6 +282,7 @@ milestone.start({
 | service | start 的四种幂等组合；工作区失败仍返回会话；会话 cwd 正确；绑定写入 |
 | HTTP | `milestone.start` 200 与参数校验；未知 action 400 |
 | UI 渲染 | 主按钮标签随 `worktree.exists` / `milestoneSessions` 变化；状态行文本 |
+| core | 自动 merge 决策：设计在基线 → 不 merge；不在 → merge |
 | e2e | 扩展 `scripts/e2e-milestone.mjs`：连续两次 start 断言幂等；断言 brief 不含 `git worktree add`；断言会话 cwd 指向工作区；断言源检出未移动 |
 
 ## 9. 分期实施

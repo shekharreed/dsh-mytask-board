@@ -52,10 +52,11 @@ const gitOrNull = (cwd, ...args) => {
 
 // The claim creates a branch in the shared repository, so the run refuses to
 // start if one is already there and removes its own branch afterwards.
-const claimBranch = 'wp/e2e-a-01'
-const branchPreexisting = gitOrNull(sourceWorkspace, 'rev-parse', '--verify', '-q', `refs/heads/${claimBranch}`) !== null
-if (branchPreexisting) {
-  console.error(`refusing to run: ${claimBranch} already exists in ${sourceWorkspace}; delete it first`)
+const claimBranches = ['wp/e2e-a-01', 'wp/e2e-a-02']
+const preexisting = new Map(claimBranches.map((branch) => [branch, gitOrNull(sourceWorkspace, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`) !== null]))
+const leftover = [...preexisting].filter(([, existed]) => existed).map(([branch]) => branch)
+if (leftover.length > 0) {
+  console.error(`refusing to run: ${leftover.join(', ')} already exists in ${sourceWorkspace}; delete first`)
   process.exit(2)
 }
 
@@ -157,17 +158,34 @@ try {
   const binding = afterBind.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`]
   check('the binding is persisted by key', binding?.sessionId === first.sessionId, JSON.stringify(binding ?? null))
 
-  // ---- 6. worktree creation, and its idempotency
+  // ---- 6. one click: worktree -> session -> worktree-aware brief
   const headBefore = git(repoPath, 'rev-parse', 'HEAD')
   const branchBefore = git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD')
-  const claim = await service.milestoneClaim(project, { wp: 'E2E-A-01', worktree: true })
-  check('worktree created', claim.created === true, claim.path)
-  check('worktree exists on disk', existsSync(claim.path))
-  check('the source checkout did not move',
+  const failing = await service.milestoneStart(project, { wp: 'E2E-A-02' })
+  check('start decides to merge a design that is absent', failing.mergeRef !== '', failing.mergeRef)
+  check('a merge that cannot resolve degrades to a warning, not a throw',
+    typeof failing.worktree.error === 'string' && failing.warnings.length > 0, failing.worktree.error)
+  check('the session still opens after a worktree problem', typeof failing.sessionId === 'string')
+
+  const started = await service.milestoneStart(project, { wp: 'E2E-A-01' })
+  check('start creates the worktree', started.worktree.created === true, started.worktree.relPath)
+  check('the worktree lands inside the workspace',
+    started.worktree.path.startsWith(repoPath) && started.worktree.relPath.startsWith('.dsh/worktrees/'), started.worktree.relPath)
+  check('the session cwd is the worktree', started.sessionCwd === started.worktree.path, started.sessionCwd)
+  check('the brief carries a workspace section instead of commands',
+    started.brief.includes('## 工作区') && !started.brief.includes('git worktree add'))
+  check('start did not merge a design that is already on the base', started.mergeRef === '', started.mergeRef)
+
+  const again2 = await service.milestoneStart(project, { wp: 'E2E-A-01' })
+  check('start is idempotent', again2.worktree.created === false && again2.sessionReused === true)
+  check('the source checkout did not move during start',
     git(repoPath, 'rev-parse', 'HEAD') === headBefore && git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD') === branchBefore,
     branchBefore)
-  const again = await service.milestoneClaim(project, { wp: 'E2E-A-01', worktree: true })
-  check('a second claim reports the existing branch', again.created === false && again.reason === 'branch-exists')
+
+  const afterStart = await service.state(project)
+  const startedRow = afterStart.milestones[0].wps.find((item) => item.wp === 'E2E-A-01')
+  check('state exposes the worktree', startedRow?.worktree?.exists === true, startedRow?.worktree?.relPath)
+
   const manual = await service.milestoneClaim(project, { wp: 'E2E-A-02', worktree: false })
   check('without worktree:true it only returns commands', manual.automated === false && manual.commands.length > 0)
 
@@ -177,13 +195,20 @@ try {
   console.error(`FAIL  the run threw: ${error instanceof Error ? error.message : String(error)}`)
 } finally {
   if (!keep) {
-    // The claim creates its own worktree too; remove both before deleting the branch.
-    for (const path of [join(root, 'wt-e2e-a-01'), repoPath]) {
+    // start() creates worktrees inside the throwaway checkout; remove them and
+    // any branch this run created, in the shared repository.
+    const worktreePaths = [
+      join(repoPath, '.dsh/worktrees/e2e-a-01'),
+      join(repoPath, '.dsh/worktrees/e2e-a-02'),
+      repoPath,
+    ]
+    for (const path of worktreePaths) {
       try { execFileSync('git', ['-C', sourceWorkspace, 'worktree', 'remove', '--force', path], { stdio: 'ignore' }) } catch { /* best effort */ }
     }
     try { execFileSync('git', ['-C', sourceWorkspace, 'worktree', 'prune'], { stdio: 'ignore' }) } catch { /* best effort */ }
-    if (!branchPreexisting) {
-      try { execFileSync('git', ['-C', sourceWorkspace, 'branch', '-D', claimBranch], { stdio: 'ignore' }) } catch { /* best effort */ }
+    for (const branch of claimBranches) {
+      if (preexisting.get(branch) === true) continue
+      try { execFileSync('git', ['-C', sourceWorkspace, 'branch', '-D', branch], { stdio: 'ignore' }) } catch { /* best effort */ }
     }
     try { await rm(root, { recursive: true, force: true }) } catch { /* best effort */ }
     removed = true

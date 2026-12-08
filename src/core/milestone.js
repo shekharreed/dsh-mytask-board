@@ -344,7 +344,8 @@ function collisionsOf(wps) {
  * @param {{worktree?: boolean, mergeDesign?: boolean}} [options]
  */
 export function workBrief(row, options = {}) {
-  const plan = claimPlan(row, options)
+  const plan = claimPlan(row, { worktree: options.worktree === true, mergeDesign: options.mergeDesign === true })
+  const worktree = options.worktreeState ?? null
   const lines = [
     `# ${row.wp} · issue #${row.number}`,
     '',
@@ -367,12 +368,26 @@ export function workBrief(row, options = {}) {
     `- depends：${row.depends.length === 0 ? '无' : row.depends.map((dep) => (row.openDeps?.includes(dep) ? `${dep}（未闭合）` : dep)).join('、')}`,
     `- owner gates：${row.gates.length === 0 ? '无' : row.gates.map((gate) => (row.gatesUnchecked?.includes(gate) ? `${gate}（未勾选）` : gate)).join('、')}`,
     '',
-    '## 开工命令',
-    '',
-    '```bash',
-    ...plan.commands,
-    '```',
-    '',
+  )
+  if (worktree !== null && worktree.exists === true) {
+    // The worktree is already there; telling the session to create one would be
+    // wrong, so the command block is replaced by the workspace facts.
+    lines.push(
+      '## 工作区',
+      '',
+      `- 已创建：\`${worktree.relPath ?? worktree.path}\``,
+      `- 绝对路径：\`${worktree.path}\``,
+      `- 分支：\`${plan.branch}\``,
+      '- 会话的工作目录已指向此处，无需 cd',
+      '',
+    )
+  } else {
+    lines.push('## 开工命令', '', '```bash', ...plan.commands, '```', '')
+  }
+  if (worktree !== null && typeof worktree.error === 'string' && worktree.error !== '') {
+    lines.push('## 工作区创建失败', '', `- 原因：${worktree.error}`, '- 请手动执行上面的命令', '')
+  }
+  lines.push(
     '## 写集（只改这些路径）',
     '',
     ...(row.write ?? []).map((entry) => `- \`${entry}\``),

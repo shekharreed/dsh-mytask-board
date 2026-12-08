@@ -386,3 +386,20 @@ test('session bindings: a key and a sessionId are both required', () => {
   assert.throws(() => setMilestoneSession(emptyBoard(), '', 's1'), (error) => error.code === 'invalid_input')
   assert.throws(() => setMilestoneSession(emptyBoard(), 'k', ''), (error) => error.code === 'invalid_input')
 })
+
+test('workBrief: an existing worktree replaces the command block', () => {
+  const row = { wp: 'AL1-A-01', number: 22, title: 't', state: 'open', layer: 1, design: 'd.md', designSection: '§1', designRef: 'claude/x', designRefSource: 'issue-link', clause: 'C', oracle: 'spec', depends: [], openDeps: [], gates: [], gatesUnchecked: [], critical: false, write: ['w'], dod: ['pnpm check'] }
+  const brief = workBrief(row, { worktree: true, worktreeState: { path: '/abs/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: true } })
+  assert.match(brief, /## 工作区/)
+  assert.match(brief, /无需 cd/)
+  assert.equal(brief.includes('git worktree add'), false)
+  assert.equal(brief.includes('## 开工命令'), false)
+})
+
+test('workBrief: a failed worktree keeps the commands and explains why', () => {
+  const row = { wp: 'AL1-A-01', number: 22, title: 't', state: 'open', layer: 1, design: 'd.md', designSection: '§1', designRef: 'claude/x', designRefSource: 'issue-link', clause: 'C', oracle: 'spec', depends: [], openDeps: [], gates: [], gatesUnchecked: [], critical: false, write: [], dod: [] }
+  const brief = workBrief(row, { worktree: true, worktreeState: { path: '/x', relPath: 'x', exists: false, error: 'branch-exists' } })
+  assert.match(brief, /## 开工命令/)
+  assert.match(brief, /## 工作区创建失败/)
+  assert.match(brief, /branch-exists/)
+})

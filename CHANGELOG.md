@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Worktrees move to `<workspace>/.dsh/worktrees/<slug>` (configurable via `worktreeRoot`). `.dsh/` is already git-ignored and the path stays inside the Workspace, so a Session created there keeps its Workspace mapping.
+- The start brief is worktree-aware: with an existing worktree it prints a `## 工作区` section instead of the command block, and adds a `## 工作区创建失败` section when creation failed. It no longer tells a session to create a worktree that is already there.
+
+### Added
+
+- `milestone.start({ wp })`: one call does worktree (when needed) → Session (cwd = the worktree) → brief. It decides by itself whether to merge the design branch (only when the design is absent at the base) and reports worktree failures as warnings while still opening the Session.
+
 ### Added
 
 - Worktree creation for a work package: `milestone.claim({ wp, worktree: true })` creates `../wt-<slug>` on `wp/<slug>`, optionally merging the design branch in. It is the only module that writes git, it never switches the source checkout, and an existing branch or path is reported rather than overwritten.

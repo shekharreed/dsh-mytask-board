@@ -4,8 +4,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { basename, extname, resolve, sep } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import {
   BoardError, bindSession, captureReport, clearMilestone, clearProjectMap, countByStatus, createTask, docTemplate,
   getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
@@ -77,8 +78,9 @@ export class TaskBoardService {
   /**
    * @param {{store: import('./store.js').BoardStore, workspaceRegistry?: any, workingDirectory?: any, sessions?: any, config?: {dataDirectory?: string}}} deps
    */
-  constructor({ store, ctx, workspaceRegistry, workingDirectory, sessions }) {
+  constructor({ store, ctx, workspaceRegistry, workingDirectory, sessions, config }) {
     this.store = store
+    this._config = config ?? {}
     this.ctx = ctx
     this._workspaceRegistry = workspaceRegistry
     this._workingDirectory = workingDirectory
@@ -186,7 +188,13 @@ export class TaskBoardService {
       tags: board.tags,
       counts: countByStatus(board),
       map: await this.mapView(project, board.map),
-      milestones: board.milestones.map((item) => milestoneView(item)),
+      milestones: board.milestones
+        .map((item) => milestoneView(item))
+        .filter((view) => view !== null)
+        .map((view) => ({
+          ...view,
+          wps: view.wps.map((row) => ({ ...row, worktree: this.safeWorktreeState(project, row.wp) })),
+        })),
       milestoneSessions: board.milestoneSessions,
       tasks: board.tasks.map((task) => taskSummary(task, captures.get(task.id))),
     }
@@ -337,40 +345,168 @@ export class TaskBoardService {
    * @param {Project} project
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown, base?: unknown}} input
    */
+  /**
+   * Resolve the worktree location for one package. The root is configurable but
+   * must stay inside the workspace, so a Session created there keeps its
+   * Workspace mapping and the path stays git-ignored by the repo's `.dsh/` rule.
+   * @param {Project} project
+   * @param {string} slug
+   */
+  worktreePathFor(project, slug) {
+    const configured = this._config?.worktreeRoot
+    const raw = typeof configured === 'string' && configured.trim() !== '' ? configured.trim() : '.dsh/worktrees'
+    const root = raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    if (root === '' || root.startsWith('/') || root.split('/').includes('..')) {
+      throw new BoardError('invalid_input', 'worktreeRoot must be a relative path inside the workspace without ..')
+    }
+    const base = resolve(project.path, root)
+    if (base !== project.path && !base.startsWith(project.path + sep)) {
+      throw new BoardError('invalid_input', 'worktreeRoot must stay inside the workspace')
+    }
+    return { path: join(base, slug), relPath: `${root}/${slug}` }
+  }
+
+  /**
+   * Worktree state for a row; an invalid configuration degrades to "absent"
+   * instead of failing the whole board.
+   * @param {Project} project @param {string} wp
+   */
+  safeWorktreeState(project, wp) {
+    try {
+      return this.worktreeStateFor(project, workPackageSlug(wp))
+    } catch (error) {
+      return { path: '', relPath: '', exists: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /** @param {Project} project @param {string} slug */
+  worktreeStateFor(project, slug) {
+    const spot = this.worktreePathFor(project, slug)
+    return { path: spot.path, relPath: spot.relPath, exists: existsSync(spot.path) }
+  }
+
+  /**
+   * Create the worktree for one work package without opening a Session.
+   * @param {Project} project
+   * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown, base?: unknown}} input
+   */
   async milestoneClaim(project, input = {}) {
     const board = await this.board(project)
     const { issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
     const slug = workPackageSlug(issue.wp)
     const branch = `wp/${slug}`
     const base = typeof input.base === 'string' && input.base !== '' ? input.base : 'origin/main'
-    const worktreePath = resolve(project.path, '..', `wt-${slug}`)
+    const spot = this.worktreePathFor(project, slug)
     const mergeRef = input.mergeDesign === true ? designMergeTarget(issue.designRef) : undefined
     if (input.worktree !== true) {
       return {
         automated: false,
         branch,
-        path: worktreePath,
+        path: spot.path,
+        relPath: spot.relPath,
         commands: claimPlan({ ...row, designRef: issue.designRef }, { mergeDesign: input.mergeDesign === true }).commands,
       }
     }
-    const result = await createWorktree({ repoPath: project.path, worktreePath, branch, base, mergeRef })
-    return { automated: true, wp: issue.wp, ...result }
+    const result = await createWorktree({ repoPath: project.path, worktreePath: spot.path, branch, base, mergeRef })
+    return { automated: true, wp: issue.wp, relPath: spot.relPath, ...result }
   }
 
   /**
-   * Compose the start brief for one work package: design anchor, contract,
-   * commands, write scope, DoD and the stop conditions.
+   * One-click start: worktree (if needed) -> Session -> brief that knows the
+   * worktree state. The design branch is merged automatically, and only when the
+   * design is not already present at the base.
+   * @param {Project} project
+   * @param {{wp?: unknown, worktree?: unknown, base?: unknown}} input
+   */
+  async milestoneStart(project, input = {}) {
+    const board = await this.board(project)
+    const { snapshot, issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    const slug = workPackageSlug(issue.wp)
+    const branch = `wp/${slug}`
+    const base = typeof input.base === 'string' && input.base !== '' ? input.base : 'origin/main'
+    const spot = this.worktreePathFor(project, slug)
+    const warnings = []
+
+    let mergeRef
+    const target = designMergeTarget(issue.designRef)
+    if (target !== '' && target !== base && typeof issue.design === 'string' && issue.design !== '') {
+      let present = false
+      try {
+        const probe = await checkDesignRefs({ cwd: project.path, groups: [{ ref: issue.designRef, designs: [issue.design] }] })
+        const group = probe.refs[issue.designRef]
+        present = group !== undefined && typeof group.error !== 'string' && group.files?.[issue.design]?.exists === true
+      } catch { present = false }
+      if (!present) mergeRef = target
+    }
+
+    const worktree = { path: spot.path, relPath: spot.relPath, exists: existsSync(spot.path), created: false }
+    if (input.worktree !== false && worktree.exists !== true) {
+      try {
+        const created = await createWorktree({ repoPath: project.path, worktreePath: spot.path, branch, base, mergeRef })
+        worktree.created = created.created === true
+        worktree.exists = worktree.created || existsSync(spot.path)
+        if (created.created !== true && typeof created.reason === 'string') {
+          worktree.reason = created.reason
+          worktree.error = created.reason
+          warnings.push(`worktree: ${created.reason}`)
+        }
+      } catch (error) {
+        worktree.exists = existsSync(spot.path)
+        worktree.error = error instanceof Error ? error.message : String(error)
+        warnings.push(`worktree: ${worktree.error}`)
+      }
+    }
+    if (mergeRef !== undefined) worktree.merged = mergeRef
+
+    const sessionCwd = worktree.exists === true ? worktree.path : project.path
+    const key = `${snapshot.repo}#${snapshot.number}:${issue.wp}`
+    const bound = board.milestoneSessions[key]?.sessionId
+    let sessionId = typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined ? bound : undefined
+    const sessionReused = sessionId !== undefined
+    if (sessionId === undefined) {
+      const created = await this.provisionMilestoneSession(project, { wp: issue.wp, title: issue.title, cwd: sessionCwd })
+      if (typeof created.error === 'string') throw new BoardError('unavailable', created.error)
+      sessionId = created.sessionId
+      await this.store.withBoard(project.path, this.meta(project), undefined, async (current) => {
+        const next = setMilestoneSession(current, key, sessionId)
+        return { board: next, value: sessionId }
+      })
+    }
+
+    const brief = workBrief(
+      { ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod },
+      { worktree: input.worktree !== false, mergeDesign: mergeRef !== undefined, worktreeState: worktree },
+    )
+    return {
+      wp: issue.wp,
+      milestone: `${snapshot.repo}#${snapshot.number}`,
+      branch,
+      sessionId,
+      sessionReused,
+      sessionCwd,
+      worktree,
+      mergeRef: mergeRef ?? '',
+      brief,
+      warnings,
+    }
+  }
+
+  /**
+   * Compose the start brief for one work package. The worktree state is probed
+   * here so the text can never disagree with disk.
    * @param {Project} project
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown}} input
    */
   async milestoneBrief(project, input = {}) {
     const board = await this.board(project)
     const { snapshot, issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    const worktree = this.worktreeStateFor(project, workPackageSlug(issue.wp))
     return {
       wp: issue.wp,
       markdown: workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
-        worktree: input.worktree === true,
+        worktree: input.worktree !== false,
         mergeDesign: input.mergeDesign === true,
+        worktreeState: worktree,
       }),
     }
   }
@@ -387,28 +523,31 @@ export class TaskBoardService {
     const { snapshot, issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
     const wp = issue.wp
     const key = `${snapshot.repo}#${snapshot.number}:${wp}`
+    const worktree = this.worktreeStateFor(project, workPackageSlug(wp))
     const markdown = workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
-      worktree: input.worktree === true,
+      worktree: input.worktree !== false,
       mergeDesign: input.mergeDesign === true,
+      worktreeState: worktree,
     })
     const bound = board.milestoneSessions[key]?.sessionId
     if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
       return { sessionId: bound, markdown, reused: true }
     }
-    const created = await this.provisionMilestoneSession(project, { wp, title: issue.title })
+    const cwd = worktree.exists === true ? worktree.path : project.path
+    const created = await this.provisionMilestoneSession(project, { wp, title: issue.title, cwd })
     if (typeof created.error === 'string') throw new BoardError('unavailable', created.error)
     const result = await this.store.withBoard(project.path, this.meta(project), undefined, async (current) => {
       const next = setMilestoneSession(current, key, created.sessionId)
       return { board: next, value: created.sessionId }
     })
-    return { sessionId: created.sessionId, markdown, reused: false, revision: result.board.revision }
+    return { sessionId: created.sessionId, markdown, reused: false, sessionCwd: cwd, revision: result.board.revision }
   }
 
   /**
    * Provision a Session for a work package: same lifecycle hooks as a task
    * Session (reserved until its first turn, title renamed for the sidebar).
    * @param {Project} project
-   * @param {{wp: string, title: string}} item
+   * @param {{wp: string, title: string, cwd?: string}} item
    */
   async provisionMilestoneSession(project, item) {
     try {
@@ -417,7 +556,7 @@ export class TaskBoardService {
         return { error: 'Session creation is unavailable in this deployment.' }
       }
       const requestedId = `session-${randomUUID()}`
-      const created = await controller.create({ sessionId: requestedId, cwd: project.path })
+      const created = await controller.create({ sessionId: requestedId, cwd: item.cwd ?? project.path })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
       await this.reserveSession(project, sessionId)
       const session = this.sessions?.get?.(sessionId)
