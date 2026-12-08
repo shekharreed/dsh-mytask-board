@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
         milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'closed',
         milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
-        milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
+        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
         milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已关闭',
         milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
-        milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
+        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
       },
     }
 
@@ -577,10 +577,27 @@ window.__ModuleLoader__.load({
     }
 
     function MilestoneTab(props) {
-      const { t, milestone, repo, number, busy, error, onRepo, onNumber, onSync, onClear } = props
+      const { t, milestones, repo, number, busy, error, onRepo, onNumber, onSync, onClear } = props
+      const [selected, setSelected] = useState('')
+      const [filter, setFilter] = useState('all')
+      const [search, setSearch] = useState('')
+      const [formOpen, setFormOpen] = useState(false)
       const [openWp, setOpenWp] = useState('')
       const [useWorktree, setUseWorktree] = useState(false)
       const [copied, setCopied] = useState('')
+
+      const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
+      const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
+      const row = { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }
+      const mono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+      const field = { flex: '0 0 240px', padding: '5px 9px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: '20px', fontFamily: mono }
+      const chip = (on) => ({ border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '9999px', padding: '2px 10px', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', cursor: 'pointer', background: on ? 'var(--dsw-alias-bg-layer-2)' : 'transparent', color: on ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)' })
+
+      const keyOf = (item) => `${item.repo}#${item.number}`
+      const byKey = new Map(milestones.map((item) => [keyOf(item), item]))
+      const active = selected === '' ? null : byKey.get(selected) ?? null
+      const scoped = active === null ? milestones : [active]
+
       const copy = async (wp) => {
         const text = (useWorktree ? wp.worktreeCommands : wp.commands).join('\n')
         try {
@@ -590,62 +607,106 @@ window.__ModuleLoader__.load({
           setCopied('')
         }
       }
-      const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
-      const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
-      const row = { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }
-      const field = { flex: '1 1 220px', padding: '5px 9px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: '20px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' }
+
       const form = h('div', { style: { ...card, marginBottom: '10px' } },
         h('div', { style: row },
-          h('input', { value: repo, onChange: (event) => onRepo(event.target.value), placeholder: 'owner/repo', 'aria-label': t('milestoneRepo'), spellCheck: false, style: { ...field, maxWidth: '460px' } }),
+          h('input', { value: repo, onChange: (event) => onRepo(event.target.value), placeholder: 'owner/repo', 'aria-label': t('milestoneRepo'), spellCheck: false, style: field }),
           h('input', { value: number, onChange: (event) => onNumber(event.target.value), placeholder: '1', 'aria-label': t('milestoneNumber'), inputMode: 'numeric', style: { ...field, flex: '0 0 84px' } }),
           h(ActionButton, { primary: true, onClick: onSync, disabled: busy }, busy ? t('saving') : t('milestoneSync')),
-          milestone ? h(ActionButton, { onClick: onClear, disabled: busy }, t('milestoneClear')) : null),
+          active !== null ? h(ActionButton, { onClick: () => onClear({ repo: active.repo, number: active.number }), disabled: busy }, t('milestoneRemove')) : null),
         error ? h('div', { style: { ...small, marginTop: '6px', color: 'var(--dsw-alias-state-error-primary)' } }, error) : null)
-      if (milestone === null) {
+
+      if (milestones.length === 0) {
         return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } }, form,
           h('div', { style: { ...card, textAlign: 'center' } },
             h('div', { style: { fontSize: 'var(--dsh-content-font-size, 14px)', marginBottom: '6px' } }, t('milestoneEmpty')),
             h('div', { style: small }, t('milestoneEmptyHint'))))
       }
-      const totals = milestone.totals
-      const head = h('div', { style: card },
+
+      const selector = h('div', { style: { ...row, marginBottom: '10px' } },
+        h('button', { type: 'button', 'aria-pressed': selected === '', onClick: () => setSelected(''), style: chip(selected === '') },
+          `${t('milestoneAll')} ${milestones.reduce((sum, item) => sum + item.totals.wps, 0)}`),
+        milestones.map((item) => h('button', {
+          key: keyOf(item), type: 'button', 'aria-pressed': selected === keyOf(item),
+          onClick: () => setSelected(keyOf(item)), style: chip(selected === keyOf(item)),
+        }, `${item.title || keyOf(item)} · ${item.totals.wps}`, item.stale ? ' \u25cf' : '')),
+        h('button', { type: 'button', onClick: () => setFormOpen(!formOpen), style: chip(formOpen) }, `+ ${t('milestoneAdd')}`))
+
+      const summaryOf = (item) => h('div', { key: keyOf(item), style: { ...card, marginBottom: '8px' } },
         h('div', { style: row },
-          h('span', { style: { fontWeight: 600 } }, `${milestone.repo}#${milestone.number}`),
-          h('span', { style: small }, milestone.title),
-          milestone.stale ? h('span', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } }, t('milestoneStale')) : null),
-        h('div', { style: { ...small, marginTop: '6px' } },
-          `${t('milestoneFetched')} ${milestone.fetchedAt || '-'}${milestone.branch ? ` · ${t('milestoneBranch')} ${milestone.branch}` : ''}`),
-        h('div', { style: { ...row, marginTop: '8px', ...small } },
-          h('span', null, `${t('milestoneWps')} ${totals.wps}`),
-          h('span', null, `${t('milestoneReady')} ${totals.ready}`),
-          h('span', null, `${t('milestoneBlocked')} ${totals.blocked}`),
-          h('span', null, `${t('milestoneClosed')} ${totals.closed}`),
-          totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${totals.broken}`) : null),
-        h('div', { style: { ...small, marginTop: '6px' } },
-          `${t('milestoneGates')} ${milestone.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' ')}`),
-        milestone.criticalPath.length > 0
-          ? h('div', { style: { ...small, marginTop: '4px' } }, `${t('milestoneCritical')} ${milestone.criticalPath.join(' \u2192 ')}`)
+          h('span', { style: { fontWeight: 600 } }, `${item.title || keyOf(item)}`),
+          h('span', { style: { ...small, fontFamily: mono } }, `${item.repo}#${item.number}`),
+          item.stale ? h('span', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } }, t('milestoneStale')) : null),
+        h('div', { style: { ...small, marginTop: '4px' } },
+          `${t('milestoneFetched')} ${item.fetchedAt || '-'}${item.branch ? ` \u00b7 ${t('milestoneBranch')} ${item.branch}` : ''}`),
+        h('div', { style: { ...row, marginTop: '6px', ...small } },
+          h('span', null, `${t('milestoneWps')} ${item.totals.wps}`),
+          h('span', null, `${t('milestoneReady')} ${item.totals.ready}`),
+          h('span', null, `${t('milestoneBlocked')} ${item.totals.blocked}`),
+          h('span', null, `${t('milestoneClosed')} ${item.totals.closed}`),
+          item.totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${item.totals.broken}`) : null),
+        h('div', { style: { ...small, marginTop: '4px' } },
+          `${t('milestoneGates')} ${item.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' ')}`),
+        item.criticalPath.length > 0
+          ? h('div', { style: { ...small, marginTop: '4px' } }, `${t('milestoneCritical')} ${item.criticalPath.join(' \u2192 ')}`)
           : null,
-        milestone.collisions.length > 0
-          ? h('div', { style: { ...small, marginTop: '4px' } }, `${t('milestoneCollisions')} ${milestone.collisions.map((item) => `${item.a} \u00d7 ${item.b}`).join(' \u00b7 ')}`)
-          : null,
-        milestone.broken.length > 0
+        item.collisions.length > 0
           ? h('div', { style: { ...small, marginTop: '4px', color: 'var(--dsw-alias-state-error-primary)' } },
-            milestone.broken.map((item) => `#${item.number} ${item.error}`).join(' \u00b7 '))
+            `${t('milestoneCollisions')} ${item.collisions.map((pair) => `${pair.a} \u00d7 ${pair.b}`).join(' \u00b7 ')}`)
+          : null,
+        item.broken.length > 0
+          ? h('div', { style: { ...small, marginTop: '4px', color: 'var(--dsw-alias-state-error-primary)' } },
+            item.broken.map((entry) => `#${entry.number} ${entry.error}`).join(' \u00b7 '))
           : null)
-      const cards = milestone.wps.map((wp) => h('div', {
-        key: wp.wp,
-        style: { ...card, marginTop: '8px', borderLeft: `3px solid ${wp.ready ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l1)'}` },
+
+      const compactOf = (item) => h('button', {
+        key: keyOf(item), type: 'button', onClick: () => setSelected(keyOf(item)),
+        style: { ...card, marginBottom: '6px', display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer', padding: '10px 14px' },
       },
         h('div', { style: row },
-          h('span', { style: { fontWeight: 500 } }, wp.wp),
+          h('span', { style: { fontWeight: 600 } }, item.title || keyOf(item)),
+          h('span', { style: { ...small, fontFamily: mono } }, `${item.repo}#${item.number}`),
+          item.stale ? h('span', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } }, t('milestoneStale')) : null),
+        h('div', { style: { ...row, marginTop: '4px', ...small } },
+          h('span', null, `${t('milestoneWps')} ${item.totals.wps}`),
+          h('span', null, `${t('milestoneReady')} ${item.totals.ready}`),
+          h('span', null, `${t('milestoneBlocked')} ${item.totals.blocked}`),
+          item.totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${item.totals.broken}`) : null,
+          h('span', { fontFamily: mono }, item.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' '))))
+
+      const rows = []
+      for (const item of scoped) {
+        for (const wp of item.wps) rows.push({ ...wp, milestone: item.title || keyOf(item) })
+      }
+      const query = search.trim().toLowerCase()
+      const filtered = rows
+        .filter((wp) => filter === 'all' ? true : filter === 'ready' ? wp.ready : !wp.ready && wp.state !== 'closed')
+        .filter((wp) => query === '' || `${wp.wp}\n${wp.title}`.toLowerCase().includes(query))
+        .sort((a, b) => (a.ready === b.ready ? a.number - b.number : a.ready ? -1 : 1))
+
+      const toolbar = h('div', { style: { ...row, margin: '10px 0 8px' } },
+        [['all', t('milestoneAll')], ['ready', t('milestoneReady')], ['blocked', t('milestoneBlocked')]].map(([id, label]) => h('button', {
+          key: id, type: 'button', 'aria-pressed': filter === id, onClick: () => setFilter(id), style: chip(filter === id),
+        }, label)),
+        h('input', {
+          value: search, onChange: (event) => setSearch(event.target.value), placeholder: t('milestoneSearch'), 'aria-label': t('milestoneSearch'),
+          style: { flex: '1 1 200px', maxWidth: '320px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '18px' },
+        }),
+        h('span', { style: small }, `${filtered.length} / ${rows.length}`))
+
+      const cards = filtered.map((wp) => h('div', {
+        key: `${wp.milestone}:${wp.wp}`,
+        style: { ...card, marginBottom: '8px', borderLeft: `3px solid ${wp.ready ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l1)'}` },
+      },
+        h('div', { style: row },
+          h('span', { style: { fontWeight: 500, fontFamily: mono } }, wp.wp),
           h('span', { style: small }, `#${wp.number}`),
           h('span', { style: small }, wp.state),
           wp.size ? h('span', { style: small }, wp.size) : null,
+          active === null ? h('span', { style: { ...small, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '4px', padding: '0 5px' } }, wp.milestone) : null,
           wp.ready ? h('span', { style: { ...small, color: 'var(--dsw-alias-brand-primary)' } }, t('milestoneReady')) : null),
         wp.title ? h('div', { style: { ...small, marginTop: '2px' } }, wp.title) : null,
-        wp.design ? h('div', { style: { ...small, marginTop: '2px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
-          `${wp.design}${wp.designSection ? ` \u00b7 ${wp.designSection}` : ''}`) : null,
+        wp.design ? h('div', { style: { ...small, marginTop: '2px', fontFamily: mono } }, `${wp.design}${wp.designSection ? ` \u00b7 ${wp.designSection}` : ''}`) : null,
         wp.reasons.length > 0 ? h('div', { style: { ...small, marginTop: '4px' } }, wp.reasons.join(' \u00b7 ')) : null,
         h('div', { style: { ...row, marginTop: '6px' } },
           h(ActionButton, { onClick: () => setOpenWp(openWp === wp.wp ? '' : wp.wp) }, openWp === wp.wp ? t('milestoneHideCommands') : t('milestoneClaim'))),
@@ -659,7 +720,13 @@ window.__ModuleLoader__.load({
             h('div', { style: { ...row, marginTop: '6px' } },
               h(ActionButton, { onClick: () => { void copy(wp) } }, copied === wp.wp ? t('milestoneCopied') : t('milestoneCopy'))))
           : null))
-      return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } }, form, head, ...cards)
+
+      return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } },
+        selector,
+        formOpen || milestones.length === 0 ? form : null,
+        active === null ? scoped.map(compactOf) : scoped.map(summaryOf),
+        toolbar,
+        cards.length > 0 ? cards : h('div', { style: { ...card, textAlign: 'center' } }, t('milestoneEmptyFilter')))
     }
 
     function BoardPanel(props) {
@@ -1040,12 +1107,13 @@ window.__ModuleLoader__.load({
         onAppendProgress: appendProgress,
       }) : null
 
-      const milestone = data?.milestone ?? null
+      const milestones = data?.milestones ?? []
       useEffect(() => {
-        if (milestone === null) return
-        setMsRepo((current) => (current === '' ? milestone.repo : current))
-        setMsNumber((current) => (current === '' ? String(milestone.number) : current))
-      }, [milestone])
+        if (milestones.length === 0) return
+        const first = milestones[0]
+        setMsRepo((current) => (current === '' ? first.repo : current))
+        setMsNumber((current) => (current === '' ? String(first.number) : current))
+      }, [milestones])
 
       const syncMilestone = async () => {
         if (!workspaceId || msBusy) return
@@ -1054,19 +1122,19 @@ window.__ModuleLoader__.load({
         try {
           await apiAction(workspaceId, 'milestone.sync', { repo: msRepo.trim(), number: Number(msNumber) }, data?.revision)
           await load()
-          say(t('milestoneSynced'))
+          setToast(t('milestoneSynced'))
         } catch (reason) {
           setMsError(reason?.message ?? t('actionFailed'))
         } finally {
           setMsBusy(false)
         }
       }
-      const clearMilestoneView = async () => {
+      const clearMilestoneView = async (target) => {
         if (!workspaceId || msBusy) return
         setMsBusy(true)
         setMsError('')
         try {
-          await apiAction(workspaceId, 'milestone.clear', {}, data?.revision)
+          await apiAction(workspaceId, 'milestone.clear', target ?? {}, data?.revision)
           await load()
         } catch (reason) {
           setMsError(reason?.message ?? t('actionFailed'))
@@ -1075,9 +1143,9 @@ window.__ModuleLoader__.load({
         }
       }
       const milestonePanel = h(MilestoneTab, {
-        t, milestone, repo: msRepo, number: msNumber, busy: msBusy, error: msError,
+        t, milestones, repo: msRepo, number: msNumber, busy: msBusy, error: msError,
         onRepo: setMsRepo, onNumber: setMsNumber,
-        onSync: () => { void syncMilestone() }, onClear: () => { void clearMilestoneView() },
+        onSync: () => { void syncMilestone() }, onClear: (target) => { void clearMilestoneView(target) },
       })
 
       return h('div', { style: { position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: 1.6 } }, header, tabBar, view === 'board' ? filters : null, view === 'board' ? board : view === 'map' ? mapPanel : milestonePanel, toastView, createView, detailView)

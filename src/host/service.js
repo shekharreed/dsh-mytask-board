@@ -166,7 +166,7 @@ export class TaskBoardService {
       tags: board.tags,
       counts: countByStatus(board),
       map: await this.mapView(project, board.map),
-      milestone: milestoneView(board.milestone),
+      milestones: board.milestones.map((item) => milestoneView(item)),
       tasks: board.tasks.map((task) => taskSummary(task, captures.get(task.id))),
     }
   }
@@ -279,23 +279,27 @@ export class TaskBoardService {
     const snapshot = await fetchMilestone(input)
     const result = await this.store.withBoard(project.path, this.meta(project), expectedRevision, async (board) => {
       const next = setMilestoneSnapshot(board, snapshot)
-      return { board: next, value: next.milestone }
+      return { board: next, value: next.milestones }
     })
-    return { milestone: milestoneView(result.board.milestone), revision: result.board.revision }
+    return { milestones: result.board.milestones.map((item) => milestoneView(item)), revision: result.board.revision }
   }
 
   /**
-   * Drop the cached milestone snapshot.
+   * Drop one linked milestone (`repo` + `number`), or every one when omitted.
    * @param {Project} project
+   * @param {{repo?: unknown, number?: unknown}} [input]
    * @param {'user'|'ai'} actor
    * @param {number | undefined} expectedRevision
    */
-  async milestoneClear(project, actor = 'user', expectedRevision = undefined) {
+  async milestoneClear(project, input = {}, actor = 'user', expectedRevision = undefined) {
+    const repo = typeof input.repo === 'string' ? input.repo.trim() : ''
+    const number = Number(input.number)
+    const key = repo !== '' && Number.isInteger(number) && number > 0 ? `${repo}#${number}` : undefined
     const result = await this.store.withBoard(project.path, this.meta(project), expectedRevision, async (board) => {
-      const next = clearMilestone(board)
+      const next = clearMilestone(board, key)
       return { board: next, value: null }
     })
-    return { milestone: null, revision: result.board.revision }
+    return { milestones: result.board.milestones.map((item) => milestoneView(item)), revision: result.board.revision }
   }
 
   /** @param {Project} project */

@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto'
 import { resolve, sep } from 'node:path'
-import { normalizeMilestone } from './milestone.js'
+import { MAX_MILESTONES, milestoneKey, normalizeMilestone, normalizeMilestones } from './milestone.js'
 
 export const BOARD_VERSION = 1
 export const STATUSES = ['todo', 'in_progress', 'blocked', 'review', 'done', 'abandoned']
@@ -145,7 +145,7 @@ export function emptyBoard(project = {}) {
     tags: {},
     tasks: [],
     map: null,
-    milestone: null,
+    milestones: [],
   }
 }
 
@@ -188,21 +188,29 @@ export function clearProjectMap(board) {
 }
 
 /**
- * Store a fresh milestone snapshot. GitHub is the source of truth, so this only
- * replaces a cache; every derived field is recomputed on read.
+ * Upsert one milestone snapshot into the registry. GitHub is the source of
+ * truth, so this only replaces a cache; every derived field is recomputed on read.
  * @param {ReturnType<typeof emptyBoard>} board
  * @param {unknown} snapshot
  */
 export function setMilestoneSnapshot(board, snapshot) {
   const normalized = normalizeMilestone(snapshot)
   if (normalized === null) throw new BoardError('invalid_input', 'milestone snapshot is invalid')
-  return { ...board, revision: board.revision + 1, milestone: normalized }
+  const key = milestoneKey(normalized)
+  const rest = board.milestones.filter((item) => milestoneKey(item) !== key)
+  return { ...board, revision: board.revision + 1, milestones: [normalized, ...rest].slice(0, MAX_MILESTONES) }
 }
 
-/** @param {ReturnType<typeof emptyBoard>} board */
-export function clearMilestone(board) {
-  if (board.milestone === null) return board
-  return { ...board, revision: board.revision + 1, milestone: null }
+/**
+ * Remove one linked milestone, or every milestone when no key is given.
+ * @param {ReturnType<typeof emptyBoard>} board
+ * @param {string} [key]
+ */
+export function clearMilestone(board, key) {
+  if (board.milestones.length === 0) return board
+  const next = key === undefined ? [] : board.milestones.filter((item) => milestoneKey(item) !== key)
+  if (next.length === board.milestones.length) return board
+  return { ...board, revision: board.revision + 1, milestones: next }
 }
 
 /** @param {unknown} value @param {string} [label] */
@@ -344,7 +352,7 @@ export function normalizeBoard(raw, project = {}) {
     tags,
     tasks,
     map: normalizeProjectMap(raw.map),
-    milestone: normalizeMilestone(raw.milestone),
+    milestones: normalizeMilestones(raw.milestones ?? raw.milestone ?? null),
   }
 }
 

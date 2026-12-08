@@ -13,11 +13,11 @@
 
 ## 2. Data model
 
-`board.json` gains an optional `milestone` field. Old files normalize to `null`; no migration.
+`board.json` gains an optional `milestones` array — a registry, not a single link. Identity is `repo#number`; upsert replaces in place, newest first, capped at 8. A legacy single `milestone` field normalizes into the array on read, so old boards keep working with no migration.
 
 ```json
 {
-  "milestone": {
+  "milestones": [{
     "version": 1,
     "repo": "shekharreed/appbase",
     "number": 1,
@@ -31,7 +31,7 @@
         "clause": "N/A (gate WP)", "oracle": "spec", "depends": [], "gates": ["G1", "G3"],
         "write": ["pnpm-workspace.yaml"], "dod": ["pnpm verify"] }
     ]
-  }
+  }]
 }
 ```
 
@@ -50,6 +50,7 @@ All derived fields are recomputed on read; none is persisted.
 | `criticalPath` | longest chain over `depends`, independent of input order |
 | `collisions` | two unrelated WPs whose non-generated `write` entries overlap; generated paths (`docs/STATUS.md`, `docs/status/**`, `capability-map.*`, `tests/traceability.json`, `pnpm-lock.yaml`, root `package.json`, `scripts/test/gates.test.mjs`, `.github/workflows/ci.yml`) are ignored |
 | `stale` | `fetchedAt` older than 15 minutes, or unparsable |
+| cross-milestone identity | every row carries its `milestone` label; the registry key is `repo#number`, so two milestones never merge their ids |
 
 Contract parsing tolerates what real issues contain: inline and indented `depends`, lowercase ids (`AL1-SQL-00a` never collapses into `AL1-SQL-00`), and trailing `# comment` annotations on `write` entries.
 
@@ -58,15 +59,15 @@ Contract parsing tolerates what real issues contain: inline and indented `depend
 | Action | Payload | Result |
 |---|---|---|
 | `milestone.sync` | `{ repo, number }` | fresh derived view + new revision |
-| `milestone.clear` | `{}` | `milestone: null` |
+| `milestone.clear` | `{}` or `{ repo, number }` | remove one, or the whole registry |
 
-The derived view also rides on the existing `GET /api/task-board/state` response as `milestone`, so the panel needs no extra request.
+The derived views also ride on the existing `GET /api/task-board/state` response as `milestones: View[]`, so the panel needs no extra request.
 
 Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT`; `gh` missing, unauthenticated, timed out, or repository unreachable → `502 UNAVAILABLE` with the last stderr lines.
 
 ## 4.1 Agent tool
 
-`milestone_status` (read-only, parameters `{}`) returns the cached view for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals (`wps/ready/blocked/closed/other/broken`), owner gates, `ready`, `criticalPath`, `collisions`, and every blocked row with its reasons. When nothing is linked it returns `linked: false` plus a hint, never an error — an empty link is a normal state.
+`milestone_status` (read-only, parameters `{}`) returns one row per linked milestone for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals (`wps/ready/blocked/closed/other/broken`), owner gates, `ready`, `criticalPath`, `collisions`, and every blocked row with its reasons. When nothing is linked it returns `linked: false` plus a hint, never an error — an empty link is a normal state.
 
 Refreshing the cache is deliberately *not* a tool: it is a network action the user triggers from the tab (`milestone.sync`), so an agent cannot silently re-read GitHub mid-turn.
 
@@ -91,17 +92,21 @@ Third top-level tab next to `board` and `map`:
 
 ```
 里程碑
-├─ 表单：owner/repo · 编号 · 同步 · 取消关联
-├─ 摘要：标题 · fetchedAt · [已过期] · 设计分支
-│       工作包 / 可开工 / 阻塞 / 已关闭 / 契约不可解析
-│       Owner gates G1☐ G2☐ …
-│       关键路径：A → B → C
-│       写集冲突：X × Y
-└─ 每个 WP：id · issue 号 · 状态 · size · [可开工]
-            标题 · design + § · 阻塞原因
+├─ 选择器：全部 N │ AL1 · 29 │ AL2 · 12 │ + 关联里程碑     ● = 已过期
+├─ 表单（折叠）：owner/repo · 编号 · 同步 · 移除
+├─ 摘要（按选择显示，单个里程碑时给出完整信息）
+│   标题 · repo#n · fetchedAt · [已过期] · 设计分支
+│   工作包 / 可开工 / 阻塞 / 已关闭 / 契约不可解析
+│   Owner gates G1☐ …  ·  关键路径 A → B  ·  写集冲突 X × Y
+├─ 工具条：全部 │ 可开工 │ 被阻塞   🔍 搜索   12 / 29
+└─ 列表（可开工优先，同组按 issue 号）
+     AL1-SQL-00a  #22  open  medium  [准备开工]
+     标题 · design § · 阻塞原因
 ```
 
-Block reasons are the primary information: when everything is blocked, the useful answer is *why*, not a colour.
+- **全部** mode merges rows from every linked milestone and tags each row with its milestone, so two repositories never become indistinguishable.
+- Filters are the management primitive: *可开工* answers "what now", *被阻塞* answers "what is stuck"; the count on the right is `shown / total`.
+- Block reasons stay the primary text: when everything is blocked, the useful answer is *why*, not a colour.
 
 ## 6. Non-goals
 
@@ -109,3 +114,4 @@ Block reasons are the primary information: when everything is blocked, the usefu
 - Storing per-WP execution state — the board already has tasks for local work; duplicating WP state would create a third source of truth.
 - CP1 (design in base / review-anchor drift) — needs a checkout; keep it in the agent-side loop check.
 - Scheduling or auto-refresh — a manual sync plus the stale badge is enough at 35 items.
+- Cross-milestone dependency analysis — `depends` only resolves inside one milestone; identical work-package ids in two repositories stay separate by registry key.

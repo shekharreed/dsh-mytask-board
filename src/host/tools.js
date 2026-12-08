@@ -45,19 +45,18 @@ function errorSchema() {
 
 const TASK_OBJECT = { type: 'object', additionalProperties: true }
 
-const MILESTONE_STATUS_SCHEMA = {
+const MILESTONE_ROW_SCHEMA = {
   type: 'object',
-  additionalProperties: true,
-  required: ['linked', 'totals'],
+  additionalProperties: false,
+  required: ['key', 'repo', 'number', 'title', 'fetchedAt', 'stale', 'totals', 'gates', 'ready', 'criticalPath', 'collisions', 'blocked'],
   properties: {
-    linked: { type: 'boolean' },
+    key: { type: 'string' },
     repo: { type: 'string' },
     number: { type: 'integer' },
     title: { type: 'string' },
     branch: { type: 'string' },
     fetchedAt: { type: 'string' },
     stale: { type: 'boolean' },
-    hint: { type: 'string' },
     totals: {
       type: 'object',
       additionalProperties: false,
@@ -89,26 +88,40 @@ const MILESTONE_STATUS_SCHEMA = {
   },
 }
 
-const EMPTY_TOTALS = { wps: 0, ready: 0, blocked: 0, closed: 0, other: 0, broken: 0 }
+const MILESTONE_STATUS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['linked', 'milestones'],
+  properties: {
+    linked: { type: 'boolean' },
+    hint: { type: 'string' },
+    milestones: { type: 'array', items: MILESTONE_ROW_SCHEMA },
+  },
+}
 
-/** Render a milestone view for the model; reasons first, because that is the answer. */
-function milestoneText(value) {
-  if (value.linked !== true) return value.hint ?? 'No milestone is linked for this workspace.'
-  const totals = value.totals
+/** Render one milestone block; reasons first, because that is the answer. */
+function milestoneRowText(row) {
+  const totals = row.totals
   const parts = [
-    `Milestone ${value.repo}#${value.number} ${value.title}${value.stale === true ? ' [stale]' : ''} - fetched ${value.fetchedAt}`,
-    `wps=${totals.wps} ready=${totals.ready} blocked=${totals.blocked} closed=${totals.closed} other=${totals.other} broken=${totals.broken}`,
-    `gates: ${(value.gates ?? []).map((gate) => `${gate.id}${gate.checked ? 'x' : '-'}`).join(' ')}`,
+    `Milestone ${row.repo}#${row.number} ${row.title}${row.stale === true ? ' [stale]' : ''} - fetched ${row.fetchedAt}`,
+    `  wps=${totals.wps} ready=${totals.ready} blocked=${totals.blocked} closed=${totals.closed} other=${totals.other} broken=${totals.broken}`,
+    `  gates: ${row.gates.map((gate) => `${gate.id}${gate.checked ? 'x' : '-'}`).join(' ')}`,
   ]
-  if (value.branch) parts.push(`design branch: ${value.branch}`)
-  if ((value.criticalPath ?? []).length > 0) parts.push(`critical path (${value.criticalPath.length}): ${value.criticalPath.join(' -> ')}`)
-  if ((value.collisions ?? []).length > 0) parts.push(`write conflicts: ${value.collisions.map((item) => `${item.a} x ${item.b}`).join(', ')}`)
-  if ((value.ready ?? []).length > 0) parts.push(`ready: ${value.ready.join(', ')}`)
-  if ((value.blocked ?? []).length > 0) {
-    parts.push(`blocked: ${value.blocked.slice(0, 8).map((row) => `${row.wp} (${row.reasons.join('; ')})`).join(' | ')}`)
-    if (value.blocked.length > 8) parts.push(`... ${value.blocked.length - 8} more blocked`)
+  if (row.branch) parts.push(`  design branch: ${row.branch}`)
+  if (row.criticalPath.length > 0) parts.push(`  critical path (${row.criticalPath.length}): ${row.criticalPath.join(' -> ')}`)
+  if (row.collisions.length > 0) parts.push(`  write conflicts: ${row.collisions.map((item) => `${item.a} x ${item.b}`).join(', ')}`)
+  if (row.ready.length > 0) parts.push(`  ready: ${row.ready.join(', ')}`)
+  if (row.blocked.length > 0) {
+    parts.push(`  blocked: ${row.blocked.slice(0, 8).map((item) => `${item.wp} (${item.reasons.join('; ')})`).join(' | ')}`)
+    if (row.blocked.length > 8) parts.push(`  ... ${row.blocked.length - 8} more blocked`)
   }
   return parts.join('\n')
+}
+
+/** Render every linked milestone, or explain how to link one. */
+function milestoneText(value) {
+  if (value.linked !== true) return value.hint ?? 'No milestone is linked for this workspace.'
+  return (value.milestones ?? []).map(milestoneRowText).join('\n\n')
 }
 
 const TASK_LIST_SCHEMA = {
@@ -478,30 +491,33 @@ export function registerTools(ctx, service, config = {}) {
       return runForCaller(exec, TOOL_ERRORS, async (agent) => {
         const project = service.resolveForAgent(agent)
         const board = await service.board(project)
-        const view = milestoneView(board.milestone)
-        if (view === null) {
+        const views = board.milestones.map((item) => milestoneView(item)).filter((item) => item !== null)
+        if (views.length === 0) {
           return {
             linked: false,
-            totals: EMPTY_TOTALS,
+            milestones: [],
             hint: 'No milestone is linked for this workspace. Ask the user to link one in the Milestone tab (owner/repo + number, then Sync).',
           }
         }
         return {
           linked: true,
-          repo: view.repo,
-          number: view.number,
-          title: view.title,
-          branch: view.branch,
-          fetchedAt: view.fetchedAt,
-          stale: view.stale,
-          totals: view.totals,
-          gates: view.gates,
-          ready: view.ready,
-          criticalPath: view.criticalPath,
-          collisions: view.collisions.map((item) => ({ a: item.a, b: item.b })),
-          blocked: view.wps
-            .filter((row) => row.ready !== true && row.state !== 'closed')
-            .map((row) => ({ wp: row.wp, number: row.number, reasons: row.reasons })),
+          milestones: views.map((view) => ({
+            key: `${view.repo}#${view.number}`,
+            repo: view.repo,
+            number: view.number,
+            title: view.title,
+            branch: view.branch,
+            fetchedAt: view.fetchedAt,
+            stale: view.stale,
+            totals: view.totals,
+            gates: view.gates,
+            ready: view.ready,
+            criticalPath: view.criticalPath,
+            collisions: view.collisions.map((item) => ({ a: item.a, b: item.b })),
+            blocked: view.wps
+              .filter((row) => row.ready !== true && row.state !== 'closed')
+              .map((row) => ({ wp: row.wp, number: row.number, reasons: row.reasons })),
+          })),
         }
       }, { allowSubagent: true })
     },

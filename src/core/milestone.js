@@ -12,6 +12,7 @@
 
 export const MILESTONE_VERSION = 1
 export const MAX_ISSUES = 500
+export const MAX_MILESTONES = 8
 export const MAX_WRITE_ENTRIES = 200
 export const MAX_DOD_ENTRIES = 64
 export const STALE_AFTER_MS = 15 * 60 * 1000
@@ -180,6 +181,32 @@ export function normalizeMilestone(value) {
       error: typeof item.error === 'string' ? item.error : '',
     })),
   }
+}
+
+/** Stable identity of one linked milestone. */
+export function milestoneKey(snapshot) {
+  return snapshot === null || snapshot === undefined ? '' : `${snapshot.repo}#${snapshot.number}`
+}
+
+/**
+ * Accept a legacy single snapshot or an array; drop unparsable entries and
+ * keep the newest first. Unknown junk must never make the board unopenable.
+ * @param {unknown} value
+ */
+export function normalizeMilestones(value) {
+  const list = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]
+  const seen = new Set()
+  const out = []
+  for (const item of list) {
+    const snapshot = normalizeMilestone(item)
+    if (snapshot === null) continue
+    const key = milestoneKey(snapshot)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(snapshot)
+    if (out.length >= MAX_MILESTONES) break
+  }
+  return out
 }
 
 /** A write entry normalized to a comparable scope; `**`/`*` become directory prefixes. */

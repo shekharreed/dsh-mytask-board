@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Milestone registry: link several milestones at once (`board.json` keeps `milestones[]`, identity `repo#number`, newest first, max 8). A legacy single link migrates on read.
+- Milestone tab rework: milestone selector with counts and a stale dot, an **all** view that tags each row with its milestone, filters (all / ready / blocked), search, and a collapsed link form.
+- `milestone.clear` accepts `{ repo, number }` to remove one link.
+
 - Milestone tab: link a GitHub milestone (`owner/repo` + number) and read it into a cached snapshot. Shows work packages, block reasons, owner gates, critical path, write-set collisions and contract defects. Read-only: GitHub stays the single source of truth and nothing is written back.
 - `src/core/milestone.js`: dependency-free contract parsing (`wp`, `depends`, `owner_gates`, `write`, `dod`) and derived view (ready/blocked, critical path, collisions).
 - `milestone.sync` / `milestone.clear` actions; the derived view rides on `GET /api/task-board/state`.
@@ -18,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.2.2] - 2026-12-07
 
 ### Fixed
+
+- The milestone tab showed raw locale keys: the panel reads the inline `client.js` dictionary, not `locale/*.json`.
+- Sync succeeded but the success toast threw `say is not defined`; the toast state belongs to the board panel.
+- The repo input could push the number field and Sync out of view.
 
 - A new conversation no longer inherits a task's reserved blank Session. Task Sessions stay outside Workspace membership until their first turn; DSH's New Session action only reuses blank Sessions already attached to the Workspace. Existing blank task Sessions are detached when the plugin starts or the board state loads.
 

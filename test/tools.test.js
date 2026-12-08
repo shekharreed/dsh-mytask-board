@@ -54,7 +54,7 @@ test('milestone_status: unlinked workspace explains how to link', async () => {
   const tool = harness(emptyBoard()).get('milestone_status')
   const value = await tool.execute({}, exec)
   assert.equal(value.linked, false)
-  assert.deepEqual(value.totals, { wps: 0, ready: 0, blocked: 0, closed: 0, other: 0, broken: 0 })
+  assert.deepEqual(value.milestones, [])
   const text = tool.output.render({}, value)[0].text
   assert.match(text, /No milestone is linked/)
 })
@@ -63,10 +63,13 @@ test('milestone_status: reports gates, block reasons and branch', async () => {
   const tool = harness(linkedBoard()).get('milestone_status')
   const value = await tool.execute({}, exec)
   assert.equal(value.linked, true)
-  assert.equal(value.repo, 'o/r')
-  assert.equal(value.branch, 'design')
-  assert.equal(value.totals.wps, 2)
-  assert.equal(value.totals.ready, 0)
+  assert.equal(value.milestones.length, 1)
+  const row = value.milestones[0]
+  assert.equal(row.key, 'o/r#1')
+  assert.equal(row.repo, 'o/r')
+  assert.equal(row.branch, 'design')
+  assert.equal(row.totals.wps, 2)
+  assert.equal(row.totals.ready, 0)
   const text = tool.output.render({}, value)[0].text
   assert.match(text, /Milestone o\/r#1 AL1/)
   assert.match(text, /wps=2 ready=0 blocked=2/)
