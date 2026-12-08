@@ -10,6 +10,9 @@ Per-workspace tasks for agent-assisted development. Each task has a status, tags
 - Documents live under `.dsh/tasks/docs/<task-id>/`; the task index lives in `.dsh/tasks/board.json`.
 - Status changes are explicit. The agent may advance a task to `review`; only the user can approve `done`.
 - Concurrent edits are protected by a file lock and per-task document hashes.
+- **Milestone** tab: link a GitHub milestone (`owner/repo` + number) and read its issues into a cached snapshot. It shows work packages, block reasons (open dependencies, unchecked owner gates, a missing clause), the critical path, write-set conflicts, and contract defects. GitHub stays the source of truth; the board never writes back.
+- Each work package can emit **start commands** (branch, optional isolated worktree, design section, clause/oracle). They are printed and copied only — the plugin does not run git.
+- The agent can read the same view with the `milestone_status` tool.
 
 ## Usage
 
@@ -22,3 +25,5 @@ Per-workspace tasks for agent-assisted development. Each task has a status, tags
 - Single-user, local files. The board is one `board.json` per Workspace; multi-Host concurrent writes are not supported.
 - Confirm the file lock and session-linking behavior in your deployment before relying on them (see the design spike list).
 - `INDEX.md`, drag-and-drop, OR tag filters, and note documents are deferred.
+- The milestone tab needs the `gh` CLI on the Host, signed in. A sync is a user action; the cache is marked stale after 15 minutes.
+- Milestone readiness is derived from issue text alone. Whether the linked design file exists in your checkout is not checked here.
