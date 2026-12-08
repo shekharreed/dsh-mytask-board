@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Session binding per work package: `milestone.session({ wp })` provisions or reuses an execution Session, records the link in `board.json` (`milestoneSessions`, keyed `repo#n:wp`), and returns the brief. The panel opens the Session and seeds a blank draft with it. The link is local, never a copy of the package state.
+
 - Work brief per package: `milestone.brief({ wp, worktree?, mergeDesign? })` and the `brief` field on `milestone_status({ wp })` compose design anchor, contract, commands, write scope, DoD and stop conditions into markdown ready to paste into a session. The panel has a 开工简报 button.
 
 ### Changed

@@ -8,7 +8,7 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, resolve, sep } from 'node:path'
 import {
   BoardError, bindSession, captureReport, clearMilestone, clearProjectMap, countByStatus, createTask, docTemplate,
-  getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSnapshot, setProjectMap, setTaskDoc,
+  getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
 import { milestoneView, workBrief } from '../core/milestone.js'
@@ -168,6 +168,7 @@ export class TaskBoardService {
       counts: countByStatus(board),
       map: await this.mapView(project, board.map),
       milestones: board.milestones.map((item) => milestoneView(item)),
+      milestoneSessions: board.milestoneSessions,
       tasks: board.tasks.map((task) => taskSummary(task, captures.get(task.id))),
     }
   }
@@ -335,6 +336,78 @@ export class TaskBoardService {
       }
     }
     throw new BoardError('not_found', `no work package ${wp} in any linked milestone`)
+  }
+
+  /**
+   * Create (or reuse) the execution Session bound to one work package and return
+   * the brief that should open it. The binding lives in board.json — a local
+   * link, never a copy of the work package's state.
+   * @param {Project} project
+   * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown}} input
+   */
+  async milestoneSession(project, input = {}) {
+    const wp = typeof input.wp === 'string' ? input.wp.trim() : ''
+    if (wp === '') throw new BoardError('invalid_input', 'wp is required')
+    const board = await this.board(project)
+    let snapshot
+    let issue
+    let row
+    for (const candidate of board.milestones) {
+      const found = candidate.issues.find((item) => item.wp === wp)
+      if (found === undefined) continue
+      const view = milestoneView(candidate)
+      const candidateRow = view.wps.find((item) => item.wp === wp)
+      if (candidateRow === undefined) continue
+      snapshot = candidate
+      issue = found
+      row = candidateRow
+      break
+    }
+    if (snapshot === undefined || issue === undefined || row === undefined) {
+      throw new BoardError('not_found', `no work package ${wp} in any linked milestone`)
+    }
+    const key = `${snapshot.repo}#${snapshot.number}:${wp}`
+    const markdown = workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
+      worktree: input.worktree === true,
+      mergeDesign: input.mergeDesign === true,
+    })
+    const bound = board.milestoneSessions[key]?.sessionId
+    if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
+      return { sessionId: bound, markdown, reused: true }
+    }
+    const created = await this.provisionMilestoneSession(project, { wp, title: issue.title })
+    if (typeof created.error === 'string') throw new BoardError('unavailable', created.error)
+    const result = await this.store.withBoard(project.path, this.meta(project), undefined, async (current) => {
+      const next = setMilestoneSession(current, key, created.sessionId)
+      return { board: next, value: created.sessionId }
+    })
+    return { sessionId: created.sessionId, markdown, reused: false, revision: result.board.revision }
+  }
+
+  /**
+   * Provision a Session for a work package: same lifecycle hooks as a task
+   * Session (reserved until its first turn, title renamed for the sidebar).
+   * @param {Project} project
+   * @param {{wp: string, title: string}} item
+   */
+  async provisionMilestoneSession(project, item) {
+    try {
+      const controller = this.sessionController
+      if (controller === undefined || typeof controller.create !== 'function') {
+        return { error: 'Session creation is unavailable in this deployment.' }
+      }
+      const requestedId = `session-${randomUUID()}`
+      const created = await controller.create({ sessionId: requestedId, cwd: project.path })
+      const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
+      await this.reserveSession(project, sessionId)
+      const session = this.sessions?.get?.(sessionId)
+      if (session !== undefined) {
+        try { this.sessionTitle?.rename?.(session, `${item.wp} · ${item.title.replace(/^\[WP\]\s*/, '')}`) } catch { /* display only */ }
+      }
+      return { sessionId }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   /**

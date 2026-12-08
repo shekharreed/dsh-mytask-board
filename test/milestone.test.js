@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   buildSnapshot, claimPlan, contractBlock, workBrief, designAnchor, designBody, designDrift, designRefFrom, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
 } from '../src/core/milestone.js'
-import { clearMilestone, emptyBoard, normalizeBoard, setMilestoneSnapshot } from '../src/core/board.js'
+import { clearMilestone, clearMilestoneSession, emptyBoard, normalizeBoard, normalizeMilestoneSessions, setMilestoneSession, setMilestoneSnapshot } from '../src/core/board.js'
 
 const NOW = '2026-12-08T06:00:00.000Z'
 
@@ -357,4 +357,32 @@ test('workBrief: marks open dependencies instead of listing them as satisfied', 
   const brief = workBrief({ ...view.wps.find((item) => item.wp === 'AL1-A-01'), write: [], dod: [] })
   assert.match(brief, /depends：AL1-A-00a（未闭合）/)
   assert.match(brief, /owner gates：无/)
+})
+
+test('session bindings: normalize junk, upsert, clear, round-trip', () => {
+  assert.deepEqual(normalizeMilestoneSessions(null), {})
+  assert.deepEqual(Object.keys(normalizeMilestoneSessions({ a: { sessionId: 's1' }, b: { nope: 1 }, '': {} })), ['a'])
+
+  const key = 'o/r#1:AL1-A-01'
+  const first = setMilestoneSession(emptyBoard(), key, 'session-1', { now: NOW })
+  assert.equal(first.revision, 1)
+  assert.equal(first.milestoneSessions[key].sessionId, 'session-1')
+  assert.equal(first.milestoneSessions[key].createdAt, NOW)
+
+  const second = setMilestoneSession(first, key, 'session-2', { now: NOW })
+  assert.equal(second.revision, 2)
+  assert.equal(Object.keys(second.milestoneSessions).length, 1, 'upsert, not append')
+  assert.equal(second.milestoneSessions[key].sessionId, 'session-2')
+
+  const cleared = clearMilestoneSession(second, key)
+  assert.deepEqual(cleared.milestoneSessions, {})
+  assert.equal(cleared.revision, 3)
+  assert.equal(clearMilestoneSession(cleared, 'missing'), cleared)
+
+  assert.equal(normalizeBoard(JSON.parse(JSON.stringify(second))).milestoneSessions[key].sessionId, 'session-2')
+})
+
+test('session bindings: a key and a sessionId are both required', () => {
+  assert.throws(() => setMilestoneSession(emptyBoard(), '', 's1'), (error) => error.code === 'invalid_input')
+  assert.throws(() => setMilestoneSession(emptyBoard(), 'k', ''), (error) => error.code === 'invalid_input')
 })

@@ -129,6 +129,14 @@ The isolated variant swaps `git switch` for `git worktree add ../wt-<slug> -b <b
 
 **The plugin never runs these.** Nothing in the host spawns git; the board prints commands and the person (or the agent) runs them. Making the plugin able to mutate a checkout is a separate decision with its own blast radius.
 
+## 4.2b Session binding
+
+`milestone.session({ wp, worktree?, mergeDesign? })` creates the execution Session for one package (same lifecycle as a task Session: reserved until its first turn, title renamed to `<wp> · <title>`) and returns `{ sessionId, markdown, reused }`.
+
+The binding is stored in `board.json` as `milestoneSessions: { "<repo>#<n>:<wp>": { sessionId, createdAt } }` — a **local link**, never a copy of the work package's state. Re-clicking a package whose Session is still alive returns the same Session (`reused: true`) instead of creating another.
+
+The panel then opens that Session and, only when its draft is blank, seeds the conversation with the work brief. A dead Session id is ignored and replaced on the next click.
+
 ## 4.3 Work brief
 
 `milestone.brief({ wp, worktree?, mergeDesign? })` composes a markdown brief for one package — the text a session should start from:

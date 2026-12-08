@@ -123,6 +123,8 @@ test('MilestoneTab renders a milestone without throwing', async () => {
     onClear: () => {},
     onCheckDesign: () => {},
     onBrief: async () => '',
+    milestoneSessions: {},
+    onOpenSession: () => {},
   })
   const text = flatten(element).join(' ')
   assert.match(text, /AL1/)
@@ -141,6 +143,8 @@ test('MilestoneTab renders the empty state and CP1 badges', async () => {
     onRepo: () => {}, onNumber: () => {}, onSync: () => {}, onClear: () => {},
     onCheckDesign: () => {},
     onBrief: async () => '',
+    milestoneSessions: {},
+    onOpenSession: () => {},
   })
   assert.match(flatten(empty).join(' '), /milestoneEmpty/)
 
@@ -151,6 +155,8 @@ test('MilestoneTab renders the empty state and CP1 badges', async () => {
     onRepo: () => {}, onNumber: () => {}, onSync: () => {}, onClear: () => {},
     onCheckDesign: () => {},
     onBrief: async () => '',
+    milestoneSessions: {},
+    onOpenSession: () => {},
   })
   assert.match(flatten(withCheck).join(' '), /milestoneCp1Absent/)
 })

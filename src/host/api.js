@@ -227,6 +227,8 @@ export function registerApi(ctx, service) {
             return service.milestoneSync(project, payload, 'user', expectedRevision)
           case 'milestone.checkDesign':
             return service.milestoneCheckDesign(project)
+          case 'milestone.session':
+            return service.milestoneSession(project, payload)
           case 'milestone.brief':
             return service.milestoneBrief(project, payload)
           case 'milestone.clear':

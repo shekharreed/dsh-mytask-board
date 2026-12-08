@@ -146,6 +146,7 @@ export function emptyBoard(project = {}) {
     tasks: [],
     map: null,
     milestones: [],
+    milestoneSessions: {},
   }
 }
 
@@ -185,6 +186,53 @@ export function setProjectMap(board, input, options = {}) {
 export function clearProjectMap(board) {
   if (board.map === null) return board
   return { ...board, revision: board.revision + 1, map: null }
+}
+
+/**
+ * Session bindings for milestone work packages. This is a local link between an
+ * external work item and a Session — never a copy of the item's state.
+ * @param {unknown} value
+ */
+export function normalizeMilestoneSessions(value) {
+  if (value === null || typeof value !== 'object') return {}
+  const out = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof key !== 'string' || key === '') continue
+    if (entry === null || typeof entry !== 'object') continue
+    const sessionId = typeof entry.sessionId === 'string' ? entry.sessionId : ''
+    if (sessionId === '') continue
+    out[key] = { sessionId, createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '' }
+  }
+  return out
+}
+
+/**
+ * Bind a Session to one work package. Repeated calls with the same key replace
+ * the previous binding instead of accumulating.
+ * @param {ReturnType<typeof emptyBoard>} board
+ * @param {string} key
+ * @param {string} sessionId
+ * @param {{now?: string}} [options]
+ */
+export function setMilestoneSession(board, key, sessionId, options = {}) {
+  if (typeof key !== 'string' || key === '') throw new BoardError('invalid_input', 'session key is required')
+  if (typeof sessionId !== 'string' || sessionId === '') throw new BoardError('invalid_input', 'sessionId is required')
+  return {
+    ...board,
+    revision: board.revision + 1,
+    milestoneSessions: {
+      ...board.milestoneSessions,
+      [key]: { sessionId, createdAt: options.now ?? new Date().toISOString() },
+    },
+  }
+}
+
+/** @param {ReturnType<typeof emptyBoard>} board @param {string} key */
+export function clearMilestoneSession(board, key) {
+  if (board.milestoneSessions[key] === undefined) return board
+  const next = { ...board.milestoneSessions }
+  delete next[key]
+  return { ...board, revision: board.revision + 1, milestoneSessions: next }
 }
 
 /**
@@ -353,6 +401,7 @@ export function normalizeBoard(raw, project = {}) {
     tasks,
     map: normalizeProjectMap(raw.map),
     milestones: normalizeMilestones(raw.milestones ?? raw.milestone ?? null),
+    milestoneSessions: normalizeMilestoneSessions(raw.milestoneSessions),
   }
 }
 
