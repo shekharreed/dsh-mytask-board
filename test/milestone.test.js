@@ -245,3 +245,25 @@ test('registry: legacy single snapshot still normalizes into the array', () => {
   assert.equal(legacy.milestones.length, 1)
   assert.equal(legacy.milestones[0].number, 1)
 })
+
+test('view: parents, groups, dependency layers and critical flags', () => {
+  const issues = [
+    { number: 18, title: '[Epic] AL1-SQL', state: 'open', body: 'x' },
+    { number: 19, title: '[Epic] AL1-API', state: 'open', body: 'x' },
+    issue(22, { wp: 'AL1-A-01', parent: '"#18"', depends: [] }),
+    issue(23, { wp: 'AL1-A-02', parent: '"#18"', depends: ['AL1-A-01'] }),
+    issue(24, { wp: 'AL1-B-01', parent: '"#19"', depends: [] }),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: NOW })
+  const byWp = new Map(view.wps.map((row) => [row.wp, row]))
+  assert.equal(byWp.get('AL1-A-01').parent, 18)
+  assert.equal(byWp.get('AL1-A-01').layer, 1)
+  assert.equal(byWp.get('AL1-A-02').layer, 2)
+  assert.equal(byWp.get('AL1-B-01').layer, 1)
+  assert.equal(byWp.get('AL1-A-01').critical, true)
+  assert.equal(byWp.get('AL1-B-01').critical, false)
+  assert.deepEqual(view.groups.map((group) => group.parent), [18, 19])
+  assert.equal(view.groups[0].title, '[Epic] AL1-SQL')
+  assert.deepEqual(view.groups[0].wps, ['AL1-A-01', 'AL1-A-02'])
+  assert.equal(view.groups[1].ready + view.groups[1].blocked, 1)
+})

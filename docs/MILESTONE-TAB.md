@@ -105,6 +105,8 @@ Third top-level tab next to `board` and `map`:
 ```
 
 - **全部** mode merges rows from every linked milestone and tags each row with its milestone, so two repositories never become indistinguishable.
+- **Grouped by parent issue** (mission / epic), collapsible, with per-group counts. Rows carry `L<n>` — the dependency depth, 1 for a leaf — and are indented by it, so "what comes first" reads top-down instead of by issue number.
+- Rows on the critical path carry a brand-coloured rail and a `关键路径` tag; `L15` in AL1 means the deepest chain is fifteen work packages long.
 - Filters are the management primitive: *可开工* answers "what now", *被阻塞* answers "what is stuck"; the count on the right is `shown / total`.
 - Block reasons stay the primary text: when everything is blocked, the useful answer is *why*, not a colour.
 

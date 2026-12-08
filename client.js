@@ -585,6 +585,7 @@ window.__ModuleLoader__.load({
       const [openWp, setOpenWp] = useState('')
       const [useWorktree, setUseWorktree] = useState(false)
       const [copied, setCopied] = useState('')
+      const [collapsed, setCollapsed] = useState([])
 
       const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
       const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
@@ -674,36 +675,36 @@ window.__ModuleLoader__.load({
           item.totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${item.totals.broken}`) : null,
           h('span', { fontFamily: mono }, item.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' '))))
 
+      const query = search.trim().toLowerCase()
+      const matches = (wp) => {
+        const byFilter = filter === 'all' ? true : filter === 'ready' ? wp.ready : (!wp.ready && wp.state !== 'closed')
+        if (!byFilter) return false
+        return query === '' || `${wp.wp}\n${wp.title}`.toLowerCase().includes(query)
+      }
+
       const rows = []
       for (const item of scoped) {
-        for (const wp of item.wps) rows.push({ ...wp, milestone: item.title || keyOf(item) })
+        for (const wp of item.wps) rows.push({ ...wp, milestoneKey: keyOf(item), milestone: item.title || keyOf(item) })
       }
-      const query = search.trim().toLowerCase()
-      const filtered = rows
-        .filter((wp) => filter === 'all' ? true : filter === 'ready' ? wp.ready : !wp.ready && wp.state !== 'closed')
-        .filter((wp) => query === '' || `${wp.wp}\n${wp.title}`.toLowerCase().includes(query))
-        .sort((a, b) => (a.ready === b.ready ? a.number - b.number : a.ready ? -1 : 1))
+      const rowOf = new Map(rows.map((wp) => [`${wp.milestoneKey}:${wp.wp}`, wp]))
+      const shown = rows.filter(matches)
 
-      const toolbar = h('div', { style: { ...row, margin: '10px 0 8px' } },
-        [['all', t('milestoneAll')], ['ready', t('milestoneReady')], ['blocked', t('milestoneBlocked')]].map(([id, label]) => h('button', {
-          key: id, type: 'button', 'aria-pressed': filter === id, onClick: () => setFilter(id), style: chip(filter === id),
-        }, label)),
-        h('input', {
-          value: search, onChange: (event) => setSearch(event.target.value), placeholder: t('milestoneSearch'), 'aria-label': t('milestoneSearch'),
-          style: { flex: '1 1 200px', maxWidth: '320px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '18px' },
-        }),
-        h('span', { style: small }, `${filtered.length} / ${rows.length}`))
-
-      const cards = filtered.map((wp) => h('div', {
-        key: `${wp.milestone}:${wp.wp}`,
-        style: { ...card, marginBottom: '8px', borderLeft: `3px solid ${wp.ready ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l1)'}` },
+      const cardOf = (wp) => h('div', {
+        key: `${wp.milestoneKey}:${wp.wp}`,
+        style: {
+          ...card,
+          marginBottom: '6px',
+          marginLeft: `${Math.min(wp.layer - 1, 6) * 14}px`,
+          borderLeft: `3px solid ${wp.critical ? 'var(--dsw-alias-brand-primary)' : wp.ready ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-alias-border-l1)'}`,
+        },
       },
         h('div', { style: row },
           h('span', { style: { fontWeight: 500, fontFamily: mono } }, wp.wp),
           h('span', { style: small }, `#${wp.number}`),
           h('span', { style: small }, wp.state),
           wp.size ? h('span', { style: small }, wp.size) : null,
-          active === null ? h('span', { style: { ...small, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '4px', padding: '0 5px' } }, wp.milestone) : null,
+          h('span', { style: { ...small, fontFamily: mono } }, `L${wp.layer}`),
+          wp.critical ? h('span', { style: { ...small, color: 'var(--dsw-alias-brand-primary)' } }, t('milestoneCritical')) : null,
           wp.ready ? h('span', { style: { ...small, color: 'var(--dsw-alias-brand-primary)' } }, t('milestoneReady')) : null),
         wp.title ? h('div', { style: { ...small, marginTop: '2px' } }, wp.title) : null,
         wp.design ? h('div', { style: { ...small, marginTop: '2px', fontFamily: mono } }, `${wp.design}${wp.designSection ? ` \u00b7 ${wp.designSection}` : ''}`) : null,
@@ -719,14 +720,53 @@ window.__ModuleLoader__.load({
               (useWorktree ? wp.worktreeCommands : wp.commands).join('\n')),
             h('div', { style: { ...row, marginTop: '6px' } },
               h(ActionButton, { onClick: () => { void copy(wp) } }, copied === wp.wp ? t('milestoneCopied') : t('milestoneCopy'))))
-          : null))
+          : null)
+
+      const sections = []
+      for (const item of scoped) {
+        for (const group of item.groups ?? []) {
+          const groupKey = `${keyOf(item)}:${group.parent}`
+          const members = group.wps
+            .map((id) => rowOf.get(`${keyOf(item)}:${id}`))
+            .filter((wp) => wp !== undefined && matches(wp))
+            .sort((a, b) => (a.layer === b.layer ? a.number - b.number : a.layer - b.layer))
+          if (members.length === 0) continue
+          const isCollapsed = collapsed.includes(groupKey)
+          sections.push(h('div', { key: groupKey, style: { marginBottom: '10px' } },
+            h('button', {
+              type: 'button',
+              'aria-expanded': !isCollapsed,
+              onClick: () => setCollapsed((current) => (current.includes(groupKey) ? current.filter((key) => key !== groupKey) : [...current, groupKey])),
+              style: {
+                ...row,
+                width: '100%',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                background: 'var(--dsw-alias-bg-layer-1)',
+                border: '1px solid var(--dsw-alias-border-l1)',
+                cursor: 'pointer',
+                justifyContent: 'flex-start',
+                textAlign: 'left',
+                font: 'inherit',
+                color: 'var(--dsw-alias-label-primary)',
+              },
+            },
+              h('span', { style: { fontFamily: mono, width: '12px' } }, isCollapsed ? '\u25b8' : '\u25be'),
+              active === null ? h('span', { style: { ...small, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '4px', padding: '0 5px' } }, item.title || keyOf(item)) : null,
+              h('span', { style: { fontWeight: 600 } }, (group.title || `#${group.parent}`).replace(/^\[(Epic|Mission)\]\s*/, '')),
+              h('span', { style: small }, filter === 'all'
+                ? `${members.length} \u00b7 ${t('milestoneReady')} ${group.ready} \u00b7 ${t('milestoneBlocked')} ${group.blocked}`
+                : `${members.length}`)),
+            isCollapsed ? null : h('div', { style: { marginTop: '6px' } }, members.map(cardOf))))
+        }
+      }
 
       return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } },
         selector,
         formOpen || milestones.length === 0 ? form : null,
         active === null ? scoped.map(compactOf) : scoped.map(summaryOf),
         toolbar,
-        cards.length > 0 ? cards : h('div', { style: { ...card, textAlign: 'center' } }, t('milestoneEmptyFilter')))
+        sections.length > 0 ? sections : h('div', { style: { ...card, textAlign: 'center' } }, t('milestoneEmptyFilter')))
     }
 
     function BoardPanel(props) {

@@ -169,6 +169,7 @@ export function normalizeMilestone(value) {
       title: stringOr(item.title),
       state: stringOr(item.state, 'open'),
       wp: stringOr(item.wp),
+      parent: stringOr(item.parent),
       design: stringOr(item.design),
       designSection: stringOr(item.designSection),
       clause: stringOr(item.clause),
@@ -290,6 +291,23 @@ export function milestoneView(snapshot, options = {}) {
   const others = snapshot.issues.length - wps.length - broken.length
   const closed = new Set(wps.filter((issue) => issue.state === 'closed').map((issue) => issue.wp))
 
+  const byWp = new Map(wps.map((issue) => [issue.wp, issue]))
+  // Dependency depth: 1 for a leaf, +1 per level. Independent of input order.
+  const layerMemo = new Map()
+  const layerOf = (id) => {
+    if (layerMemo.has(id)) return layerMemo.get(id)
+    const deps = (byWp.get(id)?.depends ?? []).filter((dep) => byWp.has(dep))
+    const value = deps.length === 0 ? 1 : 1 + Math.max(...deps.map(layerOf))
+    layerMemo.set(id, value)
+    return value
+  }
+  const critical = new Set(criticalPathOf(wps))
+  const parentTitle = new Map(snapshot.issues.map((item) => [item.number, item.title]))
+  const parentNumber = (issue) => {
+    const match = /^#?(\d+)$/.exec(String(issue.parent ?? '').trim())
+    return match === null ? 0 : Number(match[1])
+  }
+
   const rows = wps.map((issue) => {
     const reasons = []
     const openDeps = issue.depends.filter((dep) => !closed.has(dep))
@@ -316,10 +334,31 @@ export function milestoneView(snapshot, options = {}) {
       branch: checkout.branch,
       commands: checkout.commands,
       worktreeCommands: isolated.commands,
+      parent: parentNumber(issue),
+      layer: layerOf(issue.wp),
+      critical: critical.has(issue.wp),
       reasons,
       ready: reasons.length === 0 && issue.state !== 'closed',
     }
   })
+
+  const groupBy = new Map()
+  for (const row of rows) {
+    const group = groupBy.get(row.parent) ?? {
+      parent: row.parent,
+      title: parentTitle.get(row.parent) ?? (row.parent === 0 ? '' : `#${row.parent}`),
+      wps: [],
+      ready: 0,
+      blocked: 0,
+      layer: 99,
+    }
+    group.wps.push(row.wp)
+    if (row.ready) group.ready += 1
+    else if (row.state !== 'closed') group.blocked += 1
+    group.layer = Math.min(group.layer, row.layer)
+    groupBy.set(row.parent, group)
+  }
+  const groups = [...groupBy.values()].sort((a, b) => a.parent - b.parent)
 
   const fetched = Date.parse(snapshot.fetchedAt)
   return {
@@ -340,7 +379,8 @@ export function milestoneView(snapshot, options = {}) {
       broken: broken.length,
     },
     ready: rows.filter((row) => row.ready).map((row) => row.wp),
-    criticalPath: criticalPathOf(wps),
+    criticalPath: [...criticalPathOf(wps)],
+    groups,
     collisions: collisionsOf(wps),
     broken: broken.map((issue) => ({ number: issue.number, title: issue.title, error: issue.error })),
     wps: rows.sort((a, b) => a.number - b.number),
