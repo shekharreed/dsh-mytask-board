@@ -102,7 +102,7 @@ test('client DICT carries every milestone key in en and zh', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const keys = ['milestoneTab', 'milestoneEmpty', 'milestoneEmptyHint', 'milestoneRepo', 'milestoneNumber', 'milestoneSync', 'milestoneClear', 'milestoneSynced',
     'milestoneFetched', 'milestoneStale', 'milestoneWps', 'milestoneReady', 'milestoneBlocked', 'milestoneClosed', 'milestoneBroken', 'milestoneGates',
-    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing']
+    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneCreateWorktree', 'milestoneWorktreeCreated', 'milestoneWorktreeExists', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing']
   for (const key of keys) {
     const hits = code.split(`${key}: '`).length - 1
     assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)

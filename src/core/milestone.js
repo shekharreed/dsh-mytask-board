@@ -520,6 +520,11 @@ export function milestoneView(snapshot, options = {}) {
 }
 
 /** Branch slugs keep `AL1-SQL-00a` distinguishable but shell-safe. */
+export function workPackageSlug(wp) {
+  return slugOf(wp)
+}
+
+/** Branch slugs keep `AL1-SQL-00a` distinguishable but shell-safe. */
 function slugOf(wp) {
   return String(wp ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 }

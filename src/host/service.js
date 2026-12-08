@@ -11,9 +11,28 @@ import {
   getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
-import { milestoneView, workBrief } from '../core/milestone.js'
+import { designMergeTarget, milestoneView, workBrief, workPackageSlug } from '../core/milestone.js'
+import { claimPlan } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
+import { createWorktree } from './worktree.js'
 import { fetchMilestone } from './milestone.js'
+
+/**
+ * Locate one work package across the linked milestones.
+ * @param {ReturnType<typeof import('../core/board.js').emptyBoard>} board
+ * @param {string} wp
+ */
+function findWorkPackage(board, wp) {
+  if (typeof wp !== 'string' || wp === '') throw new BoardError('invalid_input', 'wp is required')
+  for (const snapshot of board.milestones) {
+    const issue = snapshot.issues.find((item) => item.wp === wp)
+    if (issue === undefined) continue
+    const row = milestoneView(snapshot).wps.find((item) => item.wp === wp)
+    if (row === undefined) continue
+    return { snapshot, issue, row }
+  }
+  throw new BoardError('not_found', `no work package ${wp} in any linked milestone`)
+}
 
 /** @typedef {{workspaceId: string, name: string, path: string}} Project */
 /** @typedef {{id: string, title?: string} | null} SessionRef */
@@ -312,30 +331,48 @@ export class TaskBoardService {
   }
 
   /**
+   * Create the worktree for one work package. Only the worktree is written:
+   * the current checkout is never switched, reset or cleaned. Without
+   * `worktree: true` this returns the commands instead of touching git.
+   * @param {Project} project
+   * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown, base?: unknown}} input
+   */
+  async milestoneClaim(project, input = {}) {
+    const board = await this.board(project)
+    const { issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    const slug = workPackageSlug(issue.wp)
+    const branch = `wp/${slug}`
+    const base = typeof input.base === 'string' && input.base !== '' ? input.base : 'origin/main'
+    const worktreePath = resolve(project.path, '..', `wt-${slug}`)
+    const mergeRef = input.mergeDesign === true ? designMergeTarget(issue.designRef) : undefined
+    if (input.worktree !== true) {
+      return {
+        automated: false,
+        branch,
+        path: worktreePath,
+        commands: claimPlan({ ...row, designRef: issue.designRef }, { mergeDesign: input.mergeDesign === true }),
+      }
+    }
+    const result = await createWorktree({ repoPath: project.path, worktreePath, branch, base, mergeRef })
+    return { automated: true, wp: issue.wp, ...result }
+  }
+
+  /**
    * Compose the start brief for one work package: design anchor, contract,
    * commands, write scope, DoD and the stop conditions.
    * @param {Project} project
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown}} input
    */
   async milestoneBrief(project, input = {}) {
-    const wp = typeof input.wp === 'string' ? input.wp.trim() : ''
-    if (wp === '') throw new BoardError('invalid_input', 'wp is required')
     const board = await this.board(project)
-    for (const snapshot of board.milestones) {
-      const issue = snapshot.issues.find((item) => item.wp === wp)
-      if (issue === undefined) continue
-      const view = milestoneView(snapshot)
-      const row = view.wps.find((item) => item.wp === wp)
-      if (row === undefined) continue
-      return {
-        wp,
-        markdown: workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
-          worktree: input.worktree === true,
-          mergeDesign: input.mergeDesign === true,
-        }),
-      }
+    const { snapshot, issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    return {
+      wp: issue.wp,
+      markdown: workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
+        worktree: input.worktree === true,
+        mergeDesign: input.mergeDesign === true,
+      }),
     }
-    throw new BoardError('not_found', `no work package ${wp} in any linked milestone`)
   }
 
   /**
@@ -346,26 +383,9 @@ export class TaskBoardService {
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown}} input
    */
   async milestoneSession(project, input = {}) {
-    const wp = typeof input.wp === 'string' ? input.wp.trim() : ''
-    if (wp === '') throw new BoardError('invalid_input', 'wp is required')
     const board = await this.board(project)
-    let snapshot
-    let issue
-    let row
-    for (const candidate of board.milestones) {
-      const found = candidate.issues.find((item) => item.wp === wp)
-      if (found === undefined) continue
-      const view = milestoneView(candidate)
-      const candidateRow = view.wps.find((item) => item.wp === wp)
-      if (candidateRow === undefined) continue
-      snapshot = candidate
-      issue = found
-      row = candidateRow
-      break
-    }
-    if (snapshot === undefined || issue === undefined || row === undefined) {
-      throw new BoardError('not_found', `no work package ${wp} in any linked milestone`)
-    }
+    const { snapshot, issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    const wp = issue.wp
     const key = `${snapshot.repo}#${snapshot.number}:${wp}`
     const markdown = workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
       worktree: input.worktree === true,

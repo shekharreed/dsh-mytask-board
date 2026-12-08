@@ -137,6 +137,17 @@ The binding is stored in `board.json` as `milestoneSessions: { "<repo>#<n>:<wp>"
 
 The panel then opens that Session and, only when its draft is blank, seeds the conversation with the work brief. A dead Session id is ignored and replaced on the next click.
 
+## 4.2c Worktree creation (the only write)
+
+`milestone.claim({ wp, worktree: true, mergeDesign?, base? })` is the single action that writes to a checkout. Its scope is deliberately narrow:
+
+- it creates **one new worktree** at `../wt-<slug>` on a new branch `wp/<slug>`;
+- it **never** switches, resets, cleans or checks out anything in the source repository — verified by a test that compares `HEAD` before and after;
+- fixed argv, no shell; branch names must match `wp/[a-z0-9-]+`; the base ref is validated;
+- **idempotent by inspection**: an existing branch or an occupied path is reported (`branch-exists`, `path-exists`) instead of being overwritten;
+- with `mergeDesign: true` it runs `git merge --no-ff origin/<ref> --no-edit` inside the new worktree, so the design travels with it;
+- without `worktree: true` it returns the commands and touches nothing.
+
 ## 4.3 Work brief
 
 `milestone.brief({ wp, worktree?, mergeDesign? })` composes a markdown brief for one package — the text a session should start from:
@@ -182,6 +193,7 @@ Third top-level tab next to `board` and `map`:
 ## 6. Non-goals
 
 - Writing to GitHub (comment, close, label) — out of scope for this tab.
+- Switching the source checkout — work package work always happens in a new worktree, so the checkout you are reading this in keeps its branch.
 - Storing per-WP execution state — the board already has tasks for local work; duplicating WP state would create a third source of truth.
 - CP1 (design in base / review-anchor drift) — needs a checkout; keep it in the agent-side loop check.
 - Scheduling or auto-refresh — a manual sync plus the stale badge is enough at 35 items.
