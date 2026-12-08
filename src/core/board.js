@@ -7,6 +7,7 @@
 
 import { createHash } from 'node:crypto'
 import { resolve, sep } from 'node:path'
+import { normalizeMilestone } from './milestone.js'
 
 export const BOARD_VERSION = 1
 export const STATUSES = ['todo', 'in_progress', 'blocked', 'review', 'done', 'abandoned']
@@ -144,6 +145,7 @@ export function emptyBoard(project = {}) {
     tags: {},
     tasks: [],
     map: null,
+    milestone: null,
   }
 }
 
@@ -183,6 +185,24 @@ export function setProjectMap(board, input, options = {}) {
 export function clearProjectMap(board) {
   if (board.map === null) return board
   return { ...board, revision: board.revision + 1, map: null }
+}
+
+/**
+ * Store a fresh milestone snapshot. GitHub is the source of truth, so this only
+ * replaces a cache; every derived field is recomputed on read.
+ * @param {ReturnType<typeof emptyBoard>} board
+ * @param {unknown} snapshot
+ */
+export function setMilestoneSnapshot(board, snapshot) {
+  const normalized = normalizeMilestone(snapshot)
+  if (normalized === null) throw new BoardError('invalid_input', 'milestone snapshot is invalid')
+  return { ...board, revision: board.revision + 1, milestone: normalized }
+}
+
+/** @param {ReturnType<typeof emptyBoard>} board */
+export function clearMilestone(board) {
+  if (board.milestone === null) return board
+  return { ...board, revision: board.revision + 1, milestone: null }
 }
 
 /** @param {unknown} value @param {string} [label] */
@@ -324,6 +344,7 @@ export function normalizeBoard(raw, project = {}) {
     tags,
     tasks,
     map: normalizeProjectMap(raw.map),
+    milestone: normalizeMilestone(raw.milestone),
   }
 }
 

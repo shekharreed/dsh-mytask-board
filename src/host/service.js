@@ -7,10 +7,12 @@ import { randomUUID } from 'node:crypto'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, resolve, sep } from 'node:path'
 import {
-  BoardError, bindSession, captureReport, clearProjectMap, countByStatus, createTask, docTemplate,
-  getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setProjectMap, setTaskDoc,
+  BoardError, bindSession, captureReport, clearMilestone, clearProjectMap, countByStatus, createTask, docTemplate,
+  getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSnapshot, setProjectMap, setTaskDoc,
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
+import { milestoneView } from '../core/milestone.js'
+import { fetchMilestone } from './milestone.js'
 
 /** @typedef {{workspaceId: string, name: string, path: string}} Project */
 /** @typedef {{id: string, title?: string} | null} SessionRef */
@@ -164,6 +166,7 @@ export class TaskBoardService {
       tags: board.tags,
       counts: countByStatus(board),
       map: await this.mapView(project, board.map),
+      milestone: milestoneView(board.milestone),
       tasks: board.tasks.map((task) => taskSummary(task, captures.get(task.id))),
     }
   }
@@ -263,6 +266,36 @@ export class TaskBoardService {
       return { board: next, value: null }
     })
     return { map: null, revision: result.board.revision }
+  }
+
+  /**
+   * Refresh the milestone cache from GitHub (read-only, fixed argv).
+   * @param {Project} project
+   * @param {{repo?: unknown, number?: unknown}} input
+   * @param {'user'|'ai'} actor
+   * @param {number | undefined} expectedRevision
+   */
+  async milestoneSync(project, input, actor = 'user', expectedRevision = undefined) {
+    const snapshot = await fetchMilestone(input)
+    const result = await this.store.withBoard(project.path, this.meta(project), expectedRevision, async (board) => {
+      const next = setMilestoneSnapshot(board, snapshot)
+      return { board: next, value: next.milestone }
+    })
+    return { milestone: milestoneView(result.board.milestone), revision: result.board.revision }
+  }
+
+  /**
+   * Drop the cached milestone snapshot.
+   * @param {Project} project
+   * @param {'user'|'ai'} actor
+   * @param {number | undefined} expectedRevision
+   */
+  async milestoneClear(project, actor = 'user', expectedRevision = undefined) {
+    const result = await this.store.withBoard(project.path, this.meta(project), expectedRevision, async (board) => {
+      const next = clearMilestone(board)
+      return { board: next, value: null }
+    })
+    return { milestone: null, revision: result.board.revision }
   }
 
   /** @param {Project} project */

@@ -26,6 +26,7 @@ const API_CODES = {
   doc_too_large: 'DOC_TOO_LARGE',
   map_too_large: 'MAP_TOO_LARGE',
   BOARD_CORRUPT: 'BOARD_CORRUPT',
+  unavailable: 'UNAVAILABLE',
   subagent_session: 'INVALID_INPUT',
 }
 
@@ -69,6 +70,8 @@ function statusFor(error) {
       case 'doc_too_large':
       case 'map_too_large':
         return 413
+      case 'unavailable':
+        return 502
       default:
         return 500
     }
@@ -220,6 +223,10 @@ export function registerApi(ctx, service) {
             return service.setMap(project, payload.path, 'user', expectedRevision)
           case 'map.clear':
             return service.clearMap(project, 'user', expectedRevision)
+          case 'milestone.sync':
+            return service.milestoneSync(project, payload, 'user', expectedRevision)
+          case 'milestone.clear':
+            return service.milestoneClear(project, 'user', expectedRevision)
           case 'doc.write':
           case 'doc.append':
             return service.writeDoc(project, payload.id, {

@@ -566,6 +566,68 @@ window.__ModuleLoader__.load({
         column.tasks.map((task) => h(Card, { key: task.id, ctx, t, task, selected: task.id === selectedId, onClick: () => onSelect(task.id) })))
     }
 
+    function MilestoneTab(props) {
+      const { t, milestone, repo, number, busy, error, onRepo, onNumber, onSync, onClear } = props
+      const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
+      const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
+      const row = { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }
+      const field = { flex: '1 1 220px', padding: '5px 9px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: '20px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' }
+      const form = h('div', { style: { ...card, marginBottom: '10px' } },
+        h('div', { style: row },
+          h('input', { value: repo, onChange: (event) => onRepo(event.target.value), placeholder: 'owner/repo', 'aria-label': t('milestoneRepo'), spellCheck: false, style: field }),
+          h('input', { value: number, onChange: (event) => onNumber(event.target.value), placeholder: '1', 'aria-label': t('milestoneNumber'), inputMode: 'numeric', style: { ...field, flex: '0 0 84px' } }),
+          h(ActionButton, { primary: true, onClick: onSync, disabled: busy }, busy ? t('saving') : t('milestoneSync')),
+          milestone ? h(ActionButton, { onClick: onClear, disabled: busy }, t('milestoneClear')) : null),
+        error ? h('div', { style: { ...small, marginTop: '6px', color: 'var(--dsw-alias-state-error-primary)' } }, error) : null)
+      if (milestone === null) {
+        return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } }, form,
+          h('div', { style: { ...card, textAlign: 'center' } },
+            h('div', { style: { fontSize: 'var(--dsh-content-font-size, 14px)', marginBottom: '6px' } }, t('milestoneEmpty')),
+            h('div', { style: small }, t('milestoneEmptyHint'))))
+      }
+      const totals = milestone.totals
+      const head = h('div', { style: card },
+        h('div', { style: row },
+          h('span', { style: { fontWeight: 600 } }, `${milestone.repo}#${milestone.number}`),
+          h('span', { style: small }, milestone.title),
+          milestone.stale ? h('span', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } }, t('milestoneStale')) : null),
+        h('div', { style: { ...small, marginTop: '6px' } },
+          `${t('milestoneFetched')} ${milestone.fetchedAt || '-'}${milestone.branch ? ` · ${t('milestoneBranch')} ${milestone.branch}` : ''}`),
+        h('div', { style: { ...row, marginTop: '8px', ...small } },
+          h('span', null, `${t('milestoneWps')} ${totals.wps}`),
+          h('span', null, `${t('milestoneReady')} ${totals.ready}`),
+          h('span', null, `${t('milestoneBlocked')} ${totals.blocked}`),
+          h('span', null, `${t('milestoneClosed')} ${totals.closed}`),
+          totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${totals.broken}`) : null),
+        h('div', { style: { ...small, marginTop: '6px' } },
+          `${t('milestoneGates')} ${milestone.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' ')}`),
+        milestone.criticalPath.length > 0
+          ? h('div', { style: { ...small, marginTop: '4px' } }, `${t('milestoneCritical')} ${milestone.criticalPath.join(' \u2192 ')}`)
+          : null,
+        milestone.collisions.length > 0
+          ? h('div', { style: { ...small, marginTop: '4px' } }, `${t('milestoneCollisions')} ${milestone.collisions.map((item) => `${item.a} \u00d7 ${item.b}`).join(' \u00b7 ')}`)
+          : null,
+        milestone.broken.length > 0
+          ? h('div', { style: { ...small, marginTop: '4px', color: 'var(--dsw-alias-state-error-primary)' } },
+            milestone.broken.map((item) => `#${item.number} ${item.error}`).join(' \u00b7 '))
+          : null)
+      const cards = milestone.wps.map((wp) => h('div', {
+        key: wp.wp,
+        style: { ...card, marginTop: '8px', borderLeft: `3px solid ${wp.ready ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l1)'}` },
+      },
+        h('div', { style: row },
+          h('span', { style: { fontWeight: 500 } }, wp.wp),
+          h('span', { style: small }, `#${wp.number}`),
+          h('span', { style: small }, wp.state),
+          wp.size ? h('span', { style: small }, wp.size) : null,
+          wp.ready ? h('span', { style: { ...small, color: 'var(--dsw-alias-brand-primary)' } }, t('milestoneReady')) : null),
+        wp.title ? h('div', { style: { ...small, marginTop: '2px' } }, wp.title) : null,
+        wp.design ? h('div', { style: { ...small, marginTop: '2px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
+          `${wp.design}${wp.designSection ? ` \u00b7 ${wp.designSection}` : ''}`) : null,
+        wp.reasons.length > 0 ? h('div', { style: { ...small, marginTop: '4px' } }, wp.reasons.join(' \u00b7 ')) : null))
+      return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } }, form, head, ...cards)
+    }
+
     function BoardPanel(props) {
       const { ctx, t } = props
       const workspaces = props.useWorkspaces((state) => state.items) ?? []
@@ -587,6 +649,10 @@ window.__ModuleLoader__.load({
       const [mapPath, setMapPath] = useState('')
       const [mapError, setMapError] = useState('')
       const [mapReload, setMapReload] = useState(0)
+      const [msRepo, setMsRepo] = useState('')
+      const [msNumber, setMsNumber] = useState('')
+      const [msBusy, setMsBusy] = useState(false)
+      const [msError, setMsError] = useState('')
 
       useEffect(() => {
         if (workspaces.length === 0) return
@@ -841,7 +907,7 @@ window.__ModuleLoader__.load({
         h(ActionButton, { onClick: () => { void load(); setMapReload((current) => current + 1) }, disabled: loading }, t('refresh')))
 
       const tabBar = h('div', { style: { display: 'flex', gap: '4px', padding: '0 18px 8px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-        [['board', t('boardTab')], ['map', t('mapTab')]].map(([id, label]) => h('button', {
+        [['board', t('boardTab')], ['map', t('mapTab')], ['milestone', t('milestoneTab')]].map(([id, label]) => h('button', {
           key: id, type: 'button',
           onClick: () => { setView(id); setSelectedId(null); setCreateOpen(false); setMapError('') },
           'aria-pressed': view === id,
@@ -940,7 +1006,47 @@ window.__ModuleLoader__.load({
         onAppendProgress: appendProgress,
       }) : null
 
-      return h('div', { style: { position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: 1.6 } }, header, tabBar, view === 'board' ? filters : null, view === 'board' ? board : mapPanel, toastView, createView, detailView)
+      const milestone = data?.milestone ?? null
+      useEffect(() => {
+        if (milestone === null) return
+        setMsRepo((current) => (current === '' ? milestone.repo : current))
+        setMsNumber((current) => (current === '' ? String(milestone.number) : current))
+      }, [milestone])
+
+      const syncMilestone = async () => {
+        if (!workspaceId || msBusy) return
+        setMsBusy(true)
+        setMsError('')
+        try {
+          await apiAction(workspaceId, 'milestone.sync', { repo: msRepo.trim(), number: Number(msNumber) }, data?.revision)
+          await load()
+          say(t('milestoneSynced'))
+        } catch (reason) {
+          setMsError(reason?.message ?? t('actionFailed'))
+        } finally {
+          setMsBusy(false)
+        }
+      }
+      const clearMilestoneView = async () => {
+        if (!workspaceId || msBusy) return
+        setMsBusy(true)
+        setMsError('')
+        try {
+          await apiAction(workspaceId, 'milestone.clear', {}, data?.revision)
+          await load()
+        } catch (reason) {
+          setMsError(reason?.message ?? t('actionFailed'))
+        } finally {
+          setMsBusy(false)
+        }
+      }
+      const milestonePanel = h(MilestoneTab, {
+        t, milestone, repo: msRepo, number: msNumber, busy: msBusy, error: msError,
+        onRepo: setMsRepo, onNumber: setMsNumber,
+        onSync: () => { void syncMilestone() }, onClear: () => { void clearMilestoneView() },
+      })
+
+      return h('div', { style: { position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: 1.6 } }, header, tabBar, view === 'board' ? filters : null, view === 'board' ? board : view === 'map' ? mapPanel : milestonePanel, toastView, createView, detailView)
     }
 
     function TaskChip(props) {

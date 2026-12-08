@@ -1,0 +1,168 @@
+/** Pure milestone-domain tests; run with `node --test test/milestone.test.js`. */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildSnapshot, contractBlock, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
+} from '../src/core/milestone.js'
+
+const NOW = '2026-12-08T06:00:00.000Z'
+
+function contract(fields) {
+  const lines = ['wp: ' + fields.wp]
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === 'wp') continue
+    if (Array.isArray(value)) {
+      lines.push(`${key}:`)
+      for (const item of value) lines.push(`  - ${item}`)
+    } else {
+      lines.push(`${key}: ${value}`)
+    }
+  }
+  return '```yaml\n' + lines.join('\n') + '\n```'
+}
+
+function issue(number, fields, state = 'open') {
+  // Defaults keep a fixture contract valid; omit them explicitly to test the rules.
+  const full = { clause: 'AL-A-01', oracle: 'spec', ...fields }
+  return { number, title: `[WP] ${full.wp} · demo`, state, body: `## Background\n\n- prose size: 9d, depends: AL1-FAKE-99\n\n## Execution Contract\n\n${contract(full)}` }
+}
+
+test('contractBlock: takes the last fenced yaml that declares wp', () => {
+  const body = '```yaml\nfoo: 1\n```\n' + contract({ wp: 'AL1-A-01' })
+  assert.match(contractBlock(body), /wp: AL1-A-01/)
+  assert.equal(contractBlock('no fences here'), null)
+  assert.equal(contractBlock(undefined), null)
+})
+
+test('parseContract: inline depends, lowercase suffix, comments stripped', () => {
+  const block = [
+    'wp: AL1-SQL-00a',
+    'design: "docs/architecture/designs/AL1-SQL-SEAM.md"',
+    'design_section: "§4, §13"',
+    'clause: N/A',
+    'oracle: spec',
+    'owner_gates: [G1, G3]',
+    'depends: [AL1-SQL-01, AL1-API-05]',
+    'write:',
+    '  - packages/core/**      # [gen] note',
+    '  - docs/STATUS.md',
+    'dod:',
+    '  - pnpm verify',
+  ].join('\n')
+  const parsed = parseContract(block)
+  assert.equal(parsed.wp, 'AL1-SQL-00a')
+  assert.deepEqual(parsed.depends, ['AL1-SQL-01', 'AL1-API-05'])
+  assert.deepEqual(parsed.gates, ['G1', 'G3'])
+  assert.deepEqual(parsed.write, ['packages/core/**', 'docs/STATUS.md'])
+  assert.deepEqual(parsed.dod, ['pnpm verify'])
+  assert.equal(parsed.design, 'docs/architecture/designs/AL1-SQL-SEAM.md')
+})
+
+test('parseContract: a lowercase suffix never collapses into the parent id', () => {
+  const parsed = parseContract('wp: AL1-SQL-00b\ndepends: [AL1-SQL-00a]')
+  assert.equal(parsed.wp, 'AL1-SQL-00b')
+  assert.deepEqual(parsed.depends, ['AL1-SQL-00a'])
+})
+
+test('parseMission: branch and gate checklist', () => {
+  const body = '- [x] G1 approve\n- [ ] G3 dirs\n\n```yaml\nbranch: "claude/x"\n```'
+  const facts = parseMission(body)
+  assert.equal(facts.branch, 'claude/x')
+  assert.deepEqual(facts.gates, { G1: true, G3: false })
+})
+
+test('parseIssue: unparsable contracts become explicit errors', () => {
+  assert.equal(parseIssue({ number: 1, title: '[WP] x', state: 'open', body: 'no contract' }).error, 'no Execution Contract block')
+  const empty = parseIssue({ number: 2, title: '[WP] x', state: 'open', body: '```yaml\nfoo: 1\n```' })
+  assert.equal(empty.error, 'no Execution Contract block')
+})
+
+test('buildSnapshot: mission facts fill branch and gates', () => {
+  const issues = [
+    { number: 17, title: '[Mission] AL1', state: 'open', body: '- [ ] G1\nbranch: claude/design' },
+    issue(22, { wp: 'AL1-A-00a', depends: [], owner_gates: ['G1'] }),
+  ]
+  const snapshot = buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: '', gates: {}, fetchedAt: NOW })
+  assert.equal(snapshot.repo, 'o/r')
+  assert.equal(snapshot.branch, 'claude/design')
+  assert.deepEqual(snapshot.gates, { G1: false })
+  assert.equal(snapshot.issues.filter((item) => item.wp !== '').length, 1)
+})
+
+test('view: blocks on open depends and unchecked gates, leaves nothing READY', () => {
+  const issues = [
+    { number: 17, title: '[Mission] AL1', state: 'open', body: '- [ ] G1\nbranch: b' },
+    issue(22, { wp: 'AL1-A-00a', depends: [], owner_gates: ['G1'] }),
+    issue(23, { wp: 'AL1-A-01', depends: ['AL1-A-00a'] }),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: NOW })
+  assert.equal(view.totals.wps, 2)
+  assert.equal(view.totals.ready, 0)
+  const byWp = new Map(view.wps.map((row) => [row.wp, row]))
+  assert.deepEqual(byWp.get('AL1-A-00a').reasons, ['owner gates unchecked: G1'])
+  assert.deepEqual(byWp.get('AL1-A-01').reasons, ['depends open: AL1-A-00a'])
+})
+
+test('view: a closed dependency and a checked gate make a WP ready', () => {
+  const issues = [
+    { number: 17, title: '[Mission] AL1', state: 'open', body: '- [x] G1' },
+    issue(22, { wp: 'AL1-A-00a', depends: [], owner_gates: ['G1'] }),
+    issue(23, { wp: 'AL1-A-01', depends: ['AL1-A-00a'] }, 'closed'),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: { G1: true }, fetchedAt: NOW }), { now: NOW })
+  assert.deepEqual(view.ready, ['AL1-A-00a'])
+  assert.equal(view.totals.closed, 1)
+  assert.equal(view.totals.blocked, 0)
+})
+
+test('view: critical path follows depends, not input order', () => {
+  const issues = [
+    issue(30, { wp: 'AL1-A-03', depends: ['AL1-A-02'] }),
+    issue(22, { wp: 'AL1-A-01', depends: [] }),
+    issue(29, { wp: 'AL1-A-02', depends: ['AL1-A-01'] }),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: NOW })
+  assert.deepEqual(view.criticalPath, ['AL1-A-01', 'AL1-A-02', 'AL1-A-03'])
+})
+
+test('view: collisions ignore generated paths and dependency-related pairs', () => {
+  const issues = [
+    issue(40, { wp: 'AL1-A-01', depends: [], write: ['packages/x/src/a.ts', 'docs/STATUS.md'] }),
+    issue(41, { wp: 'AL1-A-02', depends: [], write: ['packages/x/src/a.ts'] }),
+    issue(42, { wp: 'AL1-A-03', depends: ['AL1-A-01'], write: ['packages/x/**'] }),
+    issue(43, { wp: 'AL1-A-04', depends: [], write: ['docs/STATUS.md', 'docs/status/**'] }),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: NOW })
+  const pairs = view.collisions.map((item) => `${item.a}|${item.b}`)
+  // A-01|A-02: same file. A-02|A-03: A-03 writes the whole `packages/x/**` prefix,
+  // which covers A-02's file, and the two are not related by `depends`.
+  // A-01|A-03 is skipped (A-03 depends on A-01). Generated paths never collide.
+  assert.deepEqual(pairs, ['AL1-A-01|AL1-A-02', 'AL1-A-02|AL1-A-03'])
+  assert.deepEqual(view.collisions[0].files, ['packages/x/src/a.ts'])
+  assert.deepEqual(view.collisions[1].files, ['packages/x/src/a.ts'])
+})
+
+test('parseIssue: non-work-package rows without a contract are not defects', () => {
+  assert.equal(parseIssue({ number: 17, title: '[Mission] AL1', state: 'open', body: 'no contract' }).error, '')
+  assert.equal(parseIssue({ number: 18, title: '[Epic] AL1-SQL', state: 'open', body: 'x' }).error, '')
+  assert.equal(parseIssue({ number: 52, title: '[BUG-P1] perf', state: 'open', body: 'x' }).error, '')
+  assert.equal(parseIssue({ number: 22, title: '[WP] broken', state: 'open', body: 'x' }).error, 'no Execution Contract block')
+})
+
+test('view: stale flag and broken rows are surfaced', () => {
+  const stale = milestoneView(buildSnapshot([issue(22, { wp: 'AL1-A-01' })], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: '2026-12-08T09:00:00.000Z' })
+  assert.equal(stale.stale, true)
+  const broken = buildSnapshot([{ number: 9, title: '[WP] broken', state: 'open', body: 'none' }], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW })
+  assert.equal(broken.issues[0].error, 'no Execution Contract block')
+  assert.equal(milestoneView(broken, { now: NOW }).totals.broken, 1)
+})
+
+test('normalizeMilestone: corrupt cache degrades to null, junk rows are filtered', () => {
+  assert.equal(normalizeMilestone(null), null)
+  assert.equal(normalizeMilestone({}), null)
+  assert.equal(normalizeMilestone({ repo: '' }), null)
+  const normalized = normalizeMilestone({ repo: 'o/r', issues: [{ number: 1, wp: 'AL1-A-01', depends: ['x', 2], write: 'nope' }, null] })
+  assert.equal(normalized.issues.length, 1)
+  assert.deepEqual(normalized.issues[0].depends, ['x'])
+  assert.deepEqual(normalized.issues[0].write, [])
+})

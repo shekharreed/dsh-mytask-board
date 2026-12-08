@@ -86,7 +86,10 @@ test('client module loads and registers the four slots', async () => {
 })
 
 
-test('BoardPanel return includes the capability map tab and panel', async () => {
+test('BoardPanel renders board, capability map and milestone tabs', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
-  assert.match(code, /header, tabBar, view === 'board' \? filters : null, view === 'board' \? board : mapPanel/)
+  assert.match(code, /header, tabBar, view === 'board' \? filters : null, view === 'board' \? board : view === 'map' \? mapPanel : milestonePanel/)
+  assert.match(code, /\['milestone', t\('milestoneTab'\)\]/)
+  assert.match(code, /view === 'map' \? mapPanel : milestonePanel/)
+  assert.match(code, /function MilestoneTab\(props\)/)
 })
