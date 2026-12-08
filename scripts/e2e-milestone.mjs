@@ -182,6 +182,18 @@ try {
     git(repoPath, 'rev-parse', 'HEAD') === headBefore && git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD') === branchBefore,
     branchBefore)
 
+  // The same one-click through the HTTP action surface (idempotent: the worktree exists).
+  const startResponse = await actionRoute.fetch(new Request('http://127.0.0.1/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: 'e2e', action: 'milestone.start', payload: { wp: 'E2E-A-01' } }),
+  }))
+  const startBody = await startResponse.json()
+  check('HTTP start returns a session and the worktree state',
+    startResponse.status === 200 && startBody.ok === true && typeof startBody.sessionId === 'string' && startBody.worktree?.exists === true,
+    startBody.worktree?.relPath ?? '')
+  check('HTTP start is idempotent', startBody.sessionReused === true && startBody.worktree?.created === false)
+
   const afterStart = await service.state(project)
   const startedRow = afterStart.milestones[0].wps.find((item) => item.wp === 'E2E-A-01')
   check('state exposes the worktree', startedRow?.worktree?.exists === true, startedRow?.worktree?.relPath)
