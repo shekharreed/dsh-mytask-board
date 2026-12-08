@@ -744,6 +744,16 @@ window.__ModuleLoader__.load({
               h(ActionButton, { onClick: () => { void copy(wp) } }, copied === wp.wp ? t('milestoneCopied') : t('milestoneCopy'))))
           : null)
 
+      const toolbar = h('div', { style: { ...row, margin: '10px 0 8px' } },
+        [['all', t('milestoneAll')], ['ready', t('milestoneReady')], ['blocked', t('milestoneBlocked')]].map(([id, label]) => h('button', {
+          key: id, type: 'button', 'aria-pressed': filter === id, onClick: () => setFilter(id), style: chip(filter === id),
+        }, label)),
+        h('input', {
+          value: search, onChange: (event) => setSearch(event.target.value), placeholder: t('milestoneSearch'), 'aria-label': t('milestoneSearch'),
+          style: { flex: '1 1 200px', maxWidth: '320px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '18px' },
+        }),
+        h('span', { style: small }, `${shown.length} / ${rows.length}`))
+
       const cp1Row = h('div', { style: { ...row, margin: '8px 0' } },
         h('span', { style: small }, t('milestoneDesignBase')),
         h('input', {
@@ -1397,7 +1407,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'locale'],
-      __test: { buildTaskBrief, parseTaskDocSections, fetchTaskDocs, openSessionWithBrief, readStoredWorkspace, rememberWorkspace, selectWorkspace,
+      __test: { buildTaskBrief, parseTaskDocSections, fetchTaskDocs, openSessionWithBrief, readStoredWorkspace, rememberWorkspace, selectWorkspace, MilestoneTab,
         turnTailActions: (status) => TURN_TAIL_ACTIONS[status] ?? [] },
       apply(ctx) {
         ctx.locale.register('taskBoard', { en: DICT.en, zh: DICT.zh, ja: DICT.en, es: DICT.en, fr: DICT.en, de: DICT.en, ru: DICT.en, pt: DICT.en })

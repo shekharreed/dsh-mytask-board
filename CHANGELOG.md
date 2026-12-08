@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The milestone tab rendered blank: the list refactor dropped the `toolbar` element while the return still referenced it, so the component threw during render. A render test with a minimal React shim now mounts the component, which `node --check` could never catch.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added
