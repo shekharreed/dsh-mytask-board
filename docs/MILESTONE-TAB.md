@@ -165,6 +165,18 @@ The panel then opens that Session and, only when its draft is blank, seeds the c
 
 It is markdown because it is pasted into a conversation, not parsed. The panel copies it; `milestone_status({ wp })` returns the same text as `brief` so an agent can hand it over without a second call.
 
+## 4.4 Automated end-to-end run
+
+`scripts/e2e-milestone.mjs` walks the whole chain against a fixture milestone, in a throwaway git worktree, and prints PASS/FAIL per step:
+
+```
+npm run e2e:milestone -- --milestone 2 --workspace <checkout>
+```
+
+It covers: sync → derived view (ready, block reasons, groups, layers) → persistence through the real store → CP1 probe over derived refs → brief → the same brief through the HTTP action route → session provisioning and reuse → worktree creation, idempotency, and that the source checkout does not move.
+
+The fixture lives outside the product line: milestone `E2E-FIXTURE` with a ready package, a blocked package (dependency + gate), a broken contract and a mission issue whose gate stays unchecked. The run refuses to start if the claim branch already exists, and removes its worktree, branch and temp directory afterwards.
+
 ## 5. UI
 
 Third top-level tab next to `board` and `map`:

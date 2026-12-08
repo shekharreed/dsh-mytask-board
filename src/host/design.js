@@ -57,9 +57,9 @@ async function gitOrNull(cwd, args) {
  * @param {string[]} designs
  */
 async function probeRef(cwd, ref, designs) {
-  // A branch name taken from a GitHub URL is usually only a remote-tracking ref
-  // locally, so try the requested form first and then its origin/ counterpart.
-  const candidates = ref.startsWith('origin/') ? [ref, ref.slice('origin/'.length)] : [ref, `origin/${ref}`]
+  // A branch name taken from a GitHub URL names the remote; a same-named local
+  // branch can be stale or unrelated, so prefer origin/ and fall back to local.
+  const candidates = ref.startsWith('origin/') ? [ref, ref.slice('origin/'.length)] : [`origin/${ref}`, ref]
   let resolved = null
   let usedRef = ref
   for (const candidate of candidates) {

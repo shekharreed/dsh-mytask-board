@@ -350,7 +350,7 @@ export class TaskBoardService {
         automated: false,
         branch,
         path: worktreePath,
-        commands: claimPlan({ ...row, designRef: issue.designRef }, { mergeDesign: input.mergeDesign === true }),
+        commands: claimPlan({ ...row, designRef: issue.designRef }, { mergeDesign: input.mergeDesign === true }).commands,
       }
     }
     const result = await createWorktree({ repoPath: project.path, worktreePath, branch, base, mergeRef })

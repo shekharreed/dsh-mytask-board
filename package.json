@@ -28,14 +28,15 @@
     "./icon": "./icon.svg"
   },
   "files": [
-    "index.js",
+    "README.md",
     "client.js",
     "cordis.patch.yml",
-    "src",
-    "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "index.js",
+    "locale/*.json",
+    "scripts",
+    "src"
   ],
   "dsh": {
     "bundle": {
@@ -59,6 +60,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js && node --check client.js",
-    "check": "node --check index.js && node --check client.js && node --test test/*.test.js"
+    "check": "node --check index.js && node --check client.js && node --test test/*.test.js",
+    "e2e:milestone": "node scripts/e2e-milestone.mjs --milestone 2"
   }
 }

@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+/**
+ * Automated end-to-end run for the milestone tab.
+ *
+ * Creates nothing on GitHub: point it at an existing fixture milestone. It works
+ * in a throwaway git worktree so the real board file and checkout are untouched,
+ * then walks the whole chain: sync → view → CP1 → brief → session binding →
+ * worktree creation.
+ *
+ * Usage:
+ *   node scripts/e2e-milestone.mjs --milestone 2 [--repo owner/name] [--workspace .] [--keep]
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fetchMilestone } from '../src/host/milestone.js'
+import { checkDesignRefs } from '../src/host/design.js'
+import { BoardStore } from '../src/host/store.js'
+import { TaskBoardService } from '../src/host/service.js'
+import { registerApi } from '../src/host/api.js'
+import { milestoneView } from '../src/core/milestone.js'
+
+const argv = process.argv.slice(2)
+const value = (name, fallback) => {
+  const index = argv.indexOf(`--${name}`)
+  return index >= 0 && argv[index + 1] !== undefined && !argv[index + 1].startsWith('--') ? argv[index + 1] : fallback
+}
+const flag = (name) => argv.includes(`--${name}`)
+
+const repo = value('repo', 'shekharreed/appbase')
+const milestoneNumber = Number(value('milestone', '0'))
+const sourceWorkspace = resolve(value('workspace', process.cwd()))
+const keep = flag('keep')
+
+if (!Number.isInteger(milestoneNumber) || milestoneNumber <= 0) {
+  console.error('pass --milestone <number> (the fixture milestone)')
+  process.exit(2)
+}
+
+let failures = 0
+const check = (name, ok, detail = '') => {
+  if (!ok) failures += 1
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail === '' ? '' : `  (${detail})`}`)
+}
+
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+const gitOrNull = (cwd, ...args) => {
+  try { return git(cwd, ...args) } catch { return null }
+}
+
+// The claim creates a branch in the shared repository, so the run refuses to
+// start if one is already there and removes its own branch afterwards.
+const claimBranch = 'wp/e2e-a-01'
+const branchPreexisting = gitOrNull(sourceWorkspace, 'rev-parse', '--verify', '-q', `refs/heads/${claimBranch}`) !== null
+if (branchPreexisting) {
+  console.error(`refusing to run: ${claimBranch} already exists in ${sourceWorkspace}; delete it first`)
+  process.exit(2)
+}
+
+const root = await mkdtemp(join(tmpdir(), 'milestone-e2e-'))
+const repoPath = join(root, 'repo')
+let removed = false
+try {
+  git(sourceWorkspace, 'worktree', 'add', '--detach', repoPath, 'HEAD')
+  console.log(`workspace: throwaway worktree at ${repoPath}`)
+
+  // ---- 1. sync: GitHub -> snapshot -> derived view
+  const snapshot = await fetchMilestone({ repo, number: milestoneNumber })
+  const view = milestoneView(snapshot)
+  check('sync reads the milestone', snapshot.issues.length >= 4, `${snapshot.issues.length} issues`)
+  check('mission branch is derived', snapshot.branch !== '', snapshot.branch)
+  check('work packages are parsed', view.totals.wps === 2 && view.totals.broken === 1, `wps=${view.totals.wps} broken=${view.totals.broken}`)
+  check('a broken contract is surfaced, not dropped', view.totals.broken === 1, `broken=${view.totals.broken}`)
+  const ready = view.wps.filter((row) => row.ready).map((row) => row.wp)
+  check('the independent package is ready', ready.includes('E2E-A-01'), ready.join(',') || 'none')
+  const blockedRow = view.wps.find((row) => row.wp === 'E2E-A-02')
+  check('the dependent package reports both reasons',
+    blockedRow !== undefined && blockedRow.reasons.some((r) => r.startsWith('depends open')) && blockedRow.reasons.some((r) => r.startsWith('owner gates unchecked')),
+    blockedRow?.reasons.join(' | ') ?? 'missing')
+  check('groups are derived from the parent issue', view.groups.length >= 1, view.groups.map((g) => g.parent).join(','))
+  check('dependency layers are derived', view.wps.every((row) => row.layer >= 1), view.wps.map((r) => `L${r.layer}`).join(' '))
+
+  // ---- 2. persistence through the real service + store
+  const created = new Set()
+  const routes = new Map()
+  const fakeCtx = {
+    inject: (deps, fn) => fn(fakeCtx),
+    effect: (factory) => factory(),
+    connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => {} } } },
+    get: (name) => ({
+      workspaceRegistry: { get: (id) => (id === 'e2e' ? { id: 'e2e', title: 'e2e', path: repoPath } : undefined), list: () => [] },
+      workingDirectory: { get: () => repoPath },
+      sessions: { get: (id) => (created.has(id) ? { id } : undefined) },
+      sessionController: { create: async ({ sessionId }) => { created.add(sessionId); return { sessionId } } },
+      sessionTitle: { rename: () => {} },
+      sessionQuery: undefined,
+      sessionProjectionCache: undefined,
+    })[name],
+  }
+  const service = new TaskBoardService({ store: new BoardStore({ dataDirectory: '.dsh/tasks' }), ctx: fakeCtx })
+  const project = { workspaceId: 'e2e', name: 'e2e', path: repoPath }
+
+  const synced = await service.milestoneSync(project, { repo, number: milestoneNumber })
+  check('sync persists the snapshot', synced.milestones.length === 1, `revision=${synced.revision}`)
+  const state = await service.state(project)
+  check('state carries the derived view', state.milestones.length === 1 && state.milestones[0].totals.wps === view.totals.wps)
+  check('bindings start empty', Object.keys(state.milestoneSessions).length === 0)
+
+  // ---- 3. CP1: derives a ref per package and probes the checkout
+  const design = await service.milestoneCheckDesign(project)
+  const refs = Object.keys(design.refs)
+  check('CP1 derives a ref per package', refs.length >= 1, refs.join(', '))
+  const resolvable = Object.values(design.refs).find((group) => typeof group.error !== 'string')
+  check('CP1 resolves at least one derived ref', resolvable !== undefined, resolvable?.usedRef ?? 'none')
+  const unpinned = resolvable === undefined ? false : Object.values(resolvable.files).some((file) => file.status === 'unpinned')
+  check('a document without a review anchor reports unpinned', unpinned)
+  const unreachable = Object.values(design.refs).some((group) => typeof group.error === 'string')
+  check('an unreachable ref degrades that group only', unreachable || refs.length > 1)
+
+  // ---- 4. brief
+  const brief = await service.milestoneBrief(project, { wp: 'E2E-A-01' })
+  check('brief has the design and contract sections',
+    brief.markdown.includes('## 设计') && brief.markdown.includes('## 契约') && brief.markdown.includes('## 开工命令'))
+  check('brief lists the write scope and DoD',
+    brief.markdown.includes('## 写集') && brief.markdown.includes('## 验收'))
+
+  // ---- 4b. the same brief through the HTTP action surface
+  registerApi(fakeCtx, service)
+  const actionRoute = routes.get('/api/task-board/action')
+  check('action route registered', actionRoute !== undefined, [...routes.keys()].join(', '))
+  if (actionRoute !== undefined) {
+    const response = await actionRoute.fetch(new Request('http://127.0.0.1/api/task-board/action', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ workspaceId: 'e2e', action: 'milestone.brief', payload: { wp: 'E2E-A-01' } }),
+    }))
+    const body = await response.json()
+    check('HTTP action returns the brief', response.status === 200 && body.ok === true && typeof body.markdown === 'string')
+    const unknown = await actionRoute.fetch(new Request('http://127.0.0.1/api/task-board/action', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ workspaceId: 'e2e', action: 'milestone.nope', payload: {} }),
+    }))
+    const unknownBody = await unknown.json()
+    check('an unknown action is rejected', unknown.status === 400 && unknownBody.ok === false && unknownBody.error.code === 'INVALID_INPUT')
+  }
+
+  // ---- 5. session binding: create once, reuse afterwards
+  const first = await service.milestoneSession(project, { wp: 'E2E-A-01' })
+  check('session provisioned and bound', typeof first.sessionId === 'string' && first.reused === false, first.sessionId)
+  check('the brief travels with the session', typeof first.markdown === 'string' && first.markdown.includes('E2E-A-01'))
+  const second = await service.milestoneSession(project, { wp: 'E2E-A-01' })
+  check('re-clicking reuses the live session', second.sessionId === first.sessionId && second.reused === true)
+  const afterBind = await service.state(project)
+  const binding = afterBind.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`]
+  check('the binding is persisted by key', binding?.sessionId === first.sessionId, JSON.stringify(binding ?? null))
+
+  // ---- 6. worktree creation, and its idempotency
+  const headBefore = git(repoPath, 'rev-parse', 'HEAD')
+  const branchBefore = git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD')
+  const claim = await service.milestoneClaim(project, { wp: 'E2E-A-01', worktree: true })
+  check('worktree created', claim.created === true, claim.path)
+  check('worktree exists on disk', existsSync(claim.path))
+  check('the source checkout did not move',
+    git(repoPath, 'rev-parse', 'HEAD') === headBefore && git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD') === branchBefore,
+    branchBefore)
+  const again = await service.milestoneClaim(project, { wp: 'E2E-A-01', worktree: true })
+  check('a second claim reports the existing branch', again.created === false && again.reason === 'branch-exists')
+  const manual = await service.milestoneClaim(project, { wp: 'E2E-A-02', worktree: false })
+  check('without worktree:true it only returns commands', manual.automated === false && manual.commands.length > 0)
+
+  console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILED`}`)
+} catch (error) {
+  failures += 1
+  console.error(`FAIL  the run threw: ${error instanceof Error ? error.message : String(error)}`)
+} finally {
+  if (!keep) {
+    // The claim creates its own worktree too; remove both before deleting the branch.
+    for (const path of [join(root, 'wt-e2e-a-01'), repoPath]) {
+      try { execFileSync('git', ['-C', sourceWorkspace, 'worktree', 'remove', '--force', path], { stdio: 'ignore' }) } catch { /* best effort */ }
+    }
+    try { execFileSync('git', ['-C', sourceWorkspace, 'worktree', 'prune'], { stdio: 'ignore' }) } catch { /* best effort */ }
+    if (!branchPreexisting) {
+      try { execFileSync('git', ['-C', sourceWorkspace, 'branch', '-D', claimBranch], { stdio: 'ignore' }) } catch { /* best effort */ }
+    }
+    try { await rm(root, { recursive: true, force: true }) } catch { /* best effort */ }
+    removed = true
+  }
+  if (keep) console.log(`kept: ${root}`)
+  console.log(removed ? 'cleaned up the throwaway worktree' : '')
+  process.exit(failures === 0 ? 0 : 1)
+}

@@ -21,6 +21,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Work-package ids were hard-coded to the `AL1-` prefix, so a second mission's contract dependencies were silently dropped; the pattern is now generic.
+- A design ref taken from a GitHub URL resolved the stale local branch before `origin/<name>`; remote-first, local as fallback.
+- `milestone.claim({ worktree: false })` returned the command-plan object instead of its command list.
+
+### Added
+
+- `scripts/e2e-milestone.mjs` (`npm run e2e:milestone`): one command exercises sync, view, CP1, brief, HTTP action, session binding and worktree creation against a fixture milestone, in a throwaway worktree, with cleanup.
+
 - The milestone tab rendered blank: the list refactor dropped the `toolbar` element while the return still referenced it, so the component threw during render. A render test with a minimal React shim now mounts the component, which `node --check` could never catch.
 
 ## [0.3.0] - 2026-12-08
