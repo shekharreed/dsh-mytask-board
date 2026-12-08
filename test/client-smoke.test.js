@@ -91,7 +91,7 @@ test('BoardPanel renders board, capability map and milestone tabs', async () => 
   assert.match(code, /header, tabBar, view === 'board' \? filters : null, view === 'board' \? board : view === 'map' \? mapPanel : milestonePanel/)
   assert.match(code, /\['milestone', t\('milestoneTab'\)\]/)
   assert.match(code, /view === 'map' \? mapPanel : milestonePanel/)
-  assert.match(code, /t\('milestoneClaim'\)/)
+  assert.match(code, /t\('milestoneStart'\)/)
   assert.match(code, /wp\.worktreeCommands/)
   assert.match(code, /function MilestoneTab\(props\)/)
   assert.match(code, /function MilestoneTab\(props\)/)
@@ -102,7 +102,7 @@ test('client DICT carries every milestone key in en and zh', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const keys = ['milestoneTab', 'milestoneEmpty', 'milestoneEmptyHint', 'milestoneRepo', 'milestoneNumber', 'milestoneSync', 'milestoneClear', 'milestoneSynced',
     'milestoneFetched', 'milestoneStale', 'milestoneWps', 'milestoneReady', 'milestoneBlocked', 'milestoneClosed', 'milestoneBroken', 'milestoneGates',
-    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneCreateWorktree', 'milestoneWorktreeCreated', 'milestoneWorktreeExists', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing']
+    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneWorktreeLabel', 'milestoneSessionLabel', 'milestoneWorktreeNone', 'milestoneSessionNone', 'milestoneSessionBound', 'milestoneWillCreate', 'milestoneBranchOf', 'milestoneWorktreeFailed', 'milestoneStart', 'milestoneContinue', 'milestonePreparing', 'milestoneMore', 'milestoneLess', 'milestoneMenuSession', 'milestoneMenuClaim', 'milestoneMenuBrief', 'milestoneMenuCommands', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneCreateWorktree', 'milestoneWorktreeCreated', 'milestoneWorktreeExists', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing']
   for (const key of keys) {
     const hits = code.split(`${key}: '`).length - 1
     assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)

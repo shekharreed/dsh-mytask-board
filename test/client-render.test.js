@@ -126,12 +126,16 @@ test('MilestoneTab renders a milestone without throwing', async () => {
     milestoneSessions: {},
     onOpenSession: () => {},
     onClaim: () => {},
+    onStart: async () => {},
   })
   const text = flatten(element).join(' ')
   assert.match(text, /AL1/)
   assert.match(text, /AL1-A-01/)
-  // start commands live behind the claim toggle and are not rendered until opened
-  assert.match(text, /milestoneClaim/)
+  // the row shows facts and one primary action; details live behind the menu
+  assert.match(text, /milestoneWorktreeLabel/)
+  assert.match(text, /milestoneSessionNone/)
+  assert.match(text, /milestoneStart/)
+  assert.match(text, /milestoneMore/)
   assert.match(text, /owner gates unchecked: G1/)
   assert.match(text, /L1/)
 })
@@ -147,6 +151,7 @@ test('MilestoneTab renders the empty state and CP1 badges', async () => {
     milestoneSessions: {},
     onOpenSession: () => {},
     onClaim: () => {},
+    onStart: async () => {},
   })
   assert.match(flatten(empty).join(' '), /milestoneEmpty/)
 
@@ -160,6 +165,65 @@ test('MilestoneTab renders the empty state and CP1 badges', async () => {
     milestoneSessions: {},
     onOpenSession: () => {},
     onClaim: () => {},
+    onStart: async () => {},
   })
   assert.match(flatten(withCheck).join(' '), /milestoneCp1Absent/)
+})
+
+function props(overrides = {}) {
+  return {
+    t: T,
+    milestones: [view()],
+    repo: 'o/r',
+    number: '1',
+    busy: false,
+    error: '',
+    designCheck: null,
+    designBusy: false,
+    designError: '',
+    milestoneSessions: {},
+    onRepo: () => {},
+    onNumber: () => {},
+    onSync: () => {},
+    onClear: () => {},
+    onCheckDesign: () => {},
+    onBrief: async () => '',
+    onOpenSession: () => {},
+    onClaim: () => {},
+    onStart: async () => {},
+    ...overrides,
+  }
+}
+
+function row(overrides = {}) {
+  const base = view()
+  return { ...base, wps: [{ ...base.wps[0], ...overrides }] }
+}
+
+test('row: idle shows what will be created and a Start button', async () => {
+  const mod = await loadClient()
+  const text = flatten(mod.__test.MilestoneTab(props({ milestones: [row({ worktree: { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: false } })] }))).join(' ')
+  assert.match(text, /milestoneWorktreeNone/)
+  assert.match(text, /milestoneWillCreate/)
+  assert.match(text, /milestoneStart/)
+  assert.equal(text.includes('milestoneContinue'), false)
+})
+
+test('row: an existing worktree shows its path and still offers Start', async () => {
+  const mod = await loadClient()
+  const text = flatten(mod.__test.MilestoneTab(props({ milestones: [row({ worktree: { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: true } })] }))).join(' ')
+  assert.match(text, /\.dsh\/worktrees\/al1-a-01/)
+  assert.equal(text.includes('milestoneWillCreate'), false)
+  assert.match(text, /milestoneStart/)
+})
+
+test('row: a bound session switches the primary action to Continue', async () => {
+  const mod = await loadClient()
+  const text = flatten(mod.__test.MilestoneTab(props({
+    milestones: [row({ worktree: { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: true } })],
+    milestoneSessions: { 'o/r#1:AL1-A-01': { sessionId: 'session-1', createdAt: '2026-12-08T00:00:00.000Z' } },
+  }))).join(' ')
+  assert.match(text, /milestoneSessionBound/)
+  assert.match(text, /milestoneContinue/)
+  assert.equal(text.includes('milestoneStart '), false)
 })

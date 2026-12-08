@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
         milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'closed',
         milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
-        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneStartSession: 'Start session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
+        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
         milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已关闭',
         milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
-        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneStartSession: '开工会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
+        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
       },
     }
 
@@ -577,16 +577,15 @@ window.__ModuleLoader__.load({
     }
 
     function MilestoneTab(props) {
-      const { t, milestones, repo, number, busy, error, designCheck, designBusy, designError, milestoneSessions, onRepo, onNumber, onSync, onClear, onCheckDesign, onBrief, onOpenSession, onClaim } = props
+      const { t, milestones, repo, number, busy, error, designCheck, designBusy, designError, milestoneSessions, onRepo, onNumber, onSync, onClear, onCheckDesign, onBrief, onOpenSession, onClaim, onStart } = props
       const [selected, setSelected] = useState('')
       const [filter, setFilter] = useState('all')
       const [search, setSearch] = useState('')
       const [formOpen, setFormOpen] = useState(false)
-      const [openWp, setOpenWp] = useState('')
-      const [useWorktree, setUseWorktree] = useState(false)
       const [copied, setCopied] = useState('')
       const [collapsed, setCollapsed] = useState([])
-      const [mergeDesign, setMergeDesign] = useState(false)
+      const [busyWp, setBusyWp] = useState('')
+      const [menuWp, setMenuWp] = useState('')
 
       const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
       const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
@@ -613,27 +612,32 @@ window.__ModuleLoader__.load({
         return { label: t('milestoneCp1Ok'), tone: 'ok' }
       }
 
-      const composeCommands = (wp) => {
-        const base = useWorktree ? wp.worktreeCommands : wp.commands
-        return mergeDesign && (wp.mergeCommands ?? []).length > 0 ? [...base, ...wp.mergeCommands] : base
-      }
-      const copy = async (wp) => {
-        const text = composeCommands(wp).join('\n')
+      const copyCommands = async (wp) => {
+        const lines = [...(wp.worktreeCommands ?? wp.commands ?? []), ...(wp.mergeCommands ?? [])]
         try {
-          await navigator.clipboard.writeText(text)
-          setCopied(wp.wp)
+          await navigator.clipboard.writeText(lines.join('\n'))
+          setCopied(`cmd:${wp.wp}`)
         } catch {
           setCopied('')
         }
       }
       const copyBrief = async (wp) => {
         try {
-          const markdown = await onBrief(wp, { worktree: useWorktree, mergeDesign })
+          const markdown = await onBrief(wp)
           if (typeof markdown !== 'string' || markdown === '') return
           await navigator.clipboard.writeText(markdown)
           setCopied(`brief:${wp.wp}`)
         } catch {
           setCopied('')
+        }
+      }
+      const runStart = async (wp) => {
+        if (busyWp !== '') return
+        setBusyWp(wp.wp)
+        try {
+          await onStart(wp)
+        } finally {
+          setBusyWp('')
         }
       }
 
@@ -718,7 +722,10 @@ window.__ModuleLoader__.load({
       const shown = rows.filter(matches)
 
       const cp1Of_row = (wp) => cp1Of(wp)
-      const cardOf = (wp) => h('div', {
+      const cardOf = (wp) => {
+        const bound = (milestoneSessions ?? {})[`${wp.milestoneKey}:${wp.wp}`]
+        const worktreeState = wp.worktree ?? { exists: false, relPath: '', path: '' }
+        return h('div', {
         key: `${wp.milestoneKey}:${wp.wp}`,
         style: {
           ...card,
@@ -748,40 +755,27 @@ window.__ModuleLoader__.load({
         wp.title ? h('div', { style: { ...small, marginTop: '2px' } }, wp.title) : null,
         wp.design ? h('div', { style: { ...small, marginTop: '2px', fontFamily: mono } }, `${wp.design}${wp.designSection ? ` \u00b7 ${wp.designSection}` : ''}`) : null,
         wp.reasons.length > 0 ? h('div', { style: { ...small, marginTop: '4px' } }, wp.reasons.join(' \u00b7 ')) : null,
+        h('div', { style: { ...small, marginTop: '6px' } },
+          `${t('milestoneWorktreeLabel')}：${worktreeState.exists === true ? (worktreeState.relPath || worktreeState.path) : t('milestoneWorktreeNone')} · ${t('milestoneSessionLabel')}：${bound === undefined ? t('milestoneSessionNone') : t('milestoneSessionBound')}`),
+        worktreeState.exists !== true && (worktreeState.relPath ?? '') !== ''
+          ? h('div', { style: { ...small, marginTop: '2px' } }, `${t('milestoneWillCreate')} ${worktreeState.relPath}（${t('milestoneBranchOf')} ${wp.branch}）`)
+          : null,
+        typeof worktreeState.error === 'string' && worktreeState.error !== ''
+          ? h('div', { style: { ...small, marginTop: '2px', color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneWorktreeFailed')}：${worktreeState.error}`)
+          : null,
         h('div', { style: { ...row, marginTop: '6px' } },
-          h(ActionButton, { onClick: () => setOpenWp(openWp === wp.wp ? '' : wp.wp) }, openWp === wp.wp ? t('milestoneHideCommands') : t('milestoneClaim'))),
-        openWp === wp.wp
-          ? h('div', { style: { marginTop: '6px' } },
+          h(ActionButton, { primary: true, disabled: busyWp === wp.wp, onClick: () => { void runStart(wp) } },
+            busyWp === wp.wp ? t('milestonePreparing') : bound === undefined ? t('milestoneStart') : t('milestoneContinue')),
+          h(ActionButton, { onClick: () => setMenuWp(menuWp === wp.wp ? '' : wp.wp) }, menuWp === wp.wp ? t('milestoneLess') : `\u25be ${t('milestoneMore')}`)),
+        menuWp === wp.wp
+          ? h('div', { style: { ...card, marginTop: '6px', padding: '8px 10px' } },
             h('div', { style: { ...row } },
-              h('label', { style: { ...small, display: 'flex', gap: '6px', alignItems: 'center' } },
-                h('input', { type: 'checkbox', checked: useWorktree, onChange: (event) => setUseWorktree(event.target.checked) }),
-                t('milestoneWorktreeOption')),
-              (wp.mergeCommands ?? []).length > 0
-                ? h('label', { style: { ...small, display: 'flex', gap: '6px', alignItems: 'center' } },
-                  h('input', { type: 'checkbox', checked: mergeDesign, onChange: (event) => setMergeDesign(event.target.checked) }),
-                  `${t('milestoneMergeDesign')} ${wp.designRef}`)
-                : null),
-            h('pre', { style: { margin: '6px 0 0', padding: '8px 10px', borderRadius: '8px', background: 'var(--dsw-alias-bg-base)', border: '1px solid var(--dsw-alias-border-l1)', overflowX: 'auto', fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-primary)' } },
-              composeCommands(wp).join('\n')),
-            h('div', { style: { ...row, marginTop: '6px' } },
-              h(ActionButton, { onClick: () => { void copy(wp) } }, copied === wp.wp ? t('milestoneCopied') : t('milestoneCopy')),
-              h(ActionButton, { onClick: () => { void copyBrief(wp) } }, copied === `brief:${wp.wp}` ? t('milestoneCopied') : t('milestoneBrief')),
-              h(ActionButton, {
-                primary: (milestoneSessions ?? {})[`${wp.milestoneKey}:${wp.wp}`] === undefined,
-                onClick: () => onOpenSession(wp, { worktree: useWorktree, mergeDesign }),
-              }, (milestoneSessions ?? {})[`${wp.milestoneKey}:${wp.wp}`] === undefined ? t('milestoneStartSession') : t('milestoneOpenSession')),
-              h(ActionButton, { onClick: () => onClaim(wp, { mergeDesign }) }, t('milestoneCreateWorktree'))))
+              h(ActionButton, { onClick: () => { setMenuWp(''); onOpenSession(wp) } }, t('milestoneMenuSession')),
+              h(ActionButton, { onClick: () => { setMenuWp(''); onClaim(wp) } }, t('milestoneMenuClaim')),
+              h(ActionButton, { onClick: () => { void copyBrief(wp) } }, copied === `brief:${wp.wp}` ? t('milestoneCopied') : t('milestoneMenuBrief')),
+              h(ActionButton, { onClick: () => { void copyCommands(wp) } }, copied === `cmd:${wp.wp}` ? t('milestoneCopied') : t('milestoneMenuCommands'))))
           : null)
-
-      const toolbar = h('div', { style: { ...row, margin: '10px 0 8px' } },
-        [['all', t('milestoneAll')], ['ready', t('milestoneReady')], ['blocked', t('milestoneBlocked')]].map(([id, label]) => h('button', {
-          key: id, type: 'button', 'aria-pressed': filter === id, onClick: () => setFilter(id), style: chip(filter === id),
-        }, label)),
-        h('input', {
-          value: search, onChange: (event) => setSearch(event.target.value), placeholder: t('milestoneSearch'), 'aria-label': t('milestoneSearch'),
-          style: { flex: '1 1 200px', maxWidth: '320px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '18px' },
-        }),
-        h('span', { style: small }, `${shown.length} / ${rows.length}`))
+      }
 
       const checkedRefs = Object.entries(designCheck?.refs ?? {})
       const refSummary = checkedRefs
@@ -794,6 +788,16 @@ window.__ModuleLoader__.load({
         designCheck !== null && designError === ''
           ? h('span', { style: small }, `${t('milestoneCheckedAt')} ${designCheck.checkedAt}${refSummary ? ` \u00b7 ${refSummary}` : ''}`)
           : null)
+
+      const toolbar = h('div', { style: { ...row, margin: '10px 0 8px' } },
+        [['all', t('milestoneAll')], ['ready', t('milestoneReady')], ['blocked', t('milestoneBlocked')]].map(([id, label]) => h('button', {
+          key: id, type: 'button', 'aria-pressed': filter === id, onClick: () => setFilter(id), style: chip(filter === id),
+        }, label)),
+        h('input', {
+          value: search, onChange: (event) => setSearch(event.target.value), placeholder: t('milestoneSearch'), 'aria-label': t('milestoneSearch'),
+          style: { flex: '1 1 200px', maxWidth: '320px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '18px' },
+        }),
+        h('span', { style: small }, `${shown.length} / ${rows.length}`))
 
       const sections = []
       for (const item of scoped) {
@@ -1274,10 +1278,10 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const briefFor = async (wp, flags = {}) => {
+      const briefFor = async (wp) => {
         if (!workspaceId) return ''
         try {
-          const body = await apiAction(workspaceId, 'milestone.brief', { wp: wp.wp, worktree: flags.worktree === true, mergeDesign: flags.mergeDesign === true })
+          const body = await apiAction(workspaceId, 'milestone.brief', { wp: wp.wp })
           return typeof body.markdown === 'string' ? body.markdown : ''
         } catch (reason) {
           setMsError(reason?.message ?? t('actionFailed'))
@@ -1285,11 +1289,11 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const openMilestoneSession = async (wp, flags = {}) => {
+      const openMilestoneSession = async (wp) => {
         if (!workspaceId) return
         setMsError('')
         try {
-          const body = await apiAction(workspaceId, 'milestone.session', { wp: wp.wp, worktree: flags.worktree === true, mergeDesign: flags.mergeDesign === true })
+          const body = await apiAction(workspaceId, 'milestone.session', { wp: wp.wp })
           const sessionId = body.sessionId
           if (typeof sessionId !== 'string') throw new Error(t('saveFailed'))
           const sessions = ctx.get('sessions')
@@ -1312,13 +1316,42 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const claimWorktree = async (wp, flags = {}) => {
+      const claimWorktree = async (wp) => {
         if (!workspaceId) return
         setMsError('')
         try {
-          const body = await apiAction(workspaceId, 'milestone.claim', { wp: wp.wp, worktree: true, mergeDesign: flags.mergeDesign === true })
+          const body = await apiAction(workspaceId, 'milestone.claim', { wp: wp.wp, worktree: true })
           const suffix = typeof body.path === 'string' ? ` ${body.path}` : ''
           setToast(`${body.created === false ? t('milestoneWorktreeExists') : t('milestoneWorktreeCreated')}${suffix}`)
+          await load()
+        } catch (reason) {
+          setMsError(reason?.message ?? t('actionFailed'))
+        }
+      }
+
+      const startWork = async (wp) => {
+        if (!workspaceId) return
+        setMsError('')
+        try {
+          const body = await apiAction(workspaceId, 'milestone.start', { wp: wp.wp })
+          if (typeof body.worktree?.error === 'string' && body.worktree.error !== '') {
+            setMsError(`${t('milestoneWorktreeFailed')}：${body.worktree.error}`)
+          }
+          const sessionId = body.sessionId
+          const sessions = ctx.get('sessions')
+          const conversation = ctx.get('conversation')
+          const ui = ctx.get('uiWorkspace')
+          if (typeof sessionId === 'string' && sessions?.using && conversation?.input?.requestDraftInitialization) {
+            await sessions.using(sessionId, { source: 'taskBoard' }, async (ref) => {
+              const blank = ref.binding.session.getSnapshot?.().blank
+              if (blank !== false && typeof body.brief === 'string' && body.brief !== '') {
+                conversation.input.requestDraftInitialization(ref.binding, { prompt: body.brief, whenDraftExists: 'keep' })
+              }
+              ui?.openSession?.(sessionId)
+            })
+          } else if (typeof sessionId === 'string') {
+            ui?.openSession?.(sessionId)
+          }
           await load()
         } catch (reason) {
           setMsError(reason?.message ?? t('actionFailed'))
@@ -1332,8 +1365,9 @@ window.__ModuleLoader__.load({
         onSync: () => { void syncMilestone() }, onClear: (target) => { void clearMilestoneView(target) },
         onCheckDesign: () => { void checkDesign() },
         onBrief: briefFor,
-        onOpenSession: (wp, flags) => { void openMilestoneSession(wp, flags) },
-        onClaim: (wp, flags) => { void claimWorktree(wp, flags) },
+        onOpenSession: (wp) => { void openMilestoneSession(wp) },
+        onClaim: (wp) => { void claimWorktree(wp) },
+        onStart: (wp) => startWork(wp),
       })
 
       return h('div', { style: { position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: 1.6 } }, header, tabBar, view === 'board' ? filters : null, view === 'board' ? board : view === 'map' ? mapPanel : milestonePanel, toastView, createView, detailView)

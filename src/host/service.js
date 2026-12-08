@@ -386,6 +386,27 @@ export class TaskBoardService {
   }
 
   /**
+   * Read-only: should the design branch be merged in because the design is not
+   * present at the base? Returns the merge ref or undefined.
+   * @param {Project} project
+   * @param {{design?: string, designRef?: string}} issue
+   * @param {string} base
+   */
+  async designMergeRefFor(project, issue, base) {
+    const target = designMergeTarget(issue.designRef)
+    if (target === '' || target === base) return undefined
+    if (typeof issue.design !== 'string' || issue.design === '') return undefined
+    try {
+      const probe = await checkDesignRefs({ cwd: project.path, groups: [{ ref: issue.designRef, designs: [issue.design] }] })
+      const group = probe.refs[issue.designRef]
+      const present = group !== undefined && typeof group.error !== 'string' && group.files?.[issue.design]?.exists === true
+      return present ? undefined : target
+    } catch {
+      return target
+    }
+  }
+
+  /**
    * Create the worktree for one work package without opening a Session.
    * @param {Project} project
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown, base?: unknown}} input
@@ -397,7 +418,7 @@ export class TaskBoardService {
     const branch = `wp/${slug}`
     const base = typeof input.base === 'string' && input.base !== '' ? input.base : 'origin/main'
     const spot = this.worktreePathFor(project, slug)
-    const mergeRef = input.mergeDesign === true ? designMergeTarget(issue.designRef) : undefined
+    const mergeRef = input.mergeDesign === true ? designMergeTarget(issue.designRef) : await this.designMergeRefFor(project, issue, base)
     if (input.worktree !== true) {
       return {
         automated: false,
@@ -427,17 +448,7 @@ export class TaskBoardService {
     const spot = this.worktreePathFor(project, slug)
     const warnings = []
 
-    let mergeRef
-    const target = designMergeTarget(issue.designRef)
-    if (target !== '' && target !== base && typeof issue.design === 'string' && issue.design !== '') {
-      let present = false
-      try {
-        const probe = await checkDesignRefs({ cwd: project.path, groups: [{ ref: issue.designRef, designs: [issue.design] }] })
-        const group = probe.refs[issue.designRef]
-        present = group !== undefined && typeof group.error !== 'string' && group.files?.[issue.design]?.exists === true
-      } catch { present = false }
-      if (!present) mergeRef = target
-    }
+    const mergeRef = await this.designMergeRefFor(project, issue, base)
 
     const worktree = { path: spot.path, relPath: spot.relPath, exists: existsSync(spot.path), created: false }
     if (input.worktree !== false && worktree.exists !== true) {

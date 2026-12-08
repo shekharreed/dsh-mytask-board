@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The milestone row is now one primary action plus two fact lines: 开工 / 继续 / 准备中…, with the worktree state and Session binding shown as facts. The worktree and merge checkboxes are gone; the command block moved behind 更多 → 复制命令, and the summary line states what will be created.
+
+### Changed
+
 - Worktrees move to `<workspace>/.dsh/worktrees/<slug>` (configurable via `worktreeRoot`). `.dsh/` is already git-ignored and the path stays inside the Workspace, so a Session created there keeps its Workspace mapping.
 - The start brief is worktree-aware: with an existing worktree it prints a `## 工作区` section instead of the command block, and adds a `## 工作区创建失败` section when creation failed. It no longer tells a session to create a worktree that is already there.
 

@@ -125,13 +125,13 @@ git switch -c wp/al1-sql-01 origin/main
 # clause: AL-SQL-16 · oracle: spec
 ```
 
-The isolated variant swaps `git switch` for `git worktree add ../wt-<slug> -b <branch> <base>` plus `cd`. When a package's design is not on the base, the claim block offers **先合并设计分支**, which appends `git merge --no-ff origin/<design-ref> --no-edit` — self-contained execution without touching `main`. The tab shows the block, a worktree checkbox and a copy button.
+The panel does not show the block by default any more: the row states what will happen in one line, and the full commands live behind **▾ 更多 → 复制命令**.
 
 **The plugin never runs these.** Nothing in the host spawns git; the board prints commands and the person (or the agent) runs them. Making the plugin able to mutate a checkout is a separate decision with its own blast radius.
 
 ## 4.2b Session binding
 
-`milestone.session({ wp, worktree?, mergeDesign? })` creates the execution Session for one package (same lifecycle as a task Session: reserved until its first turn, title renamed to `<wp> · <title>`) and returns `{ sessionId, markdown, reused }`.
+`milestone.session({ wp })` creates the execution Session for one package (same lifecycle as a task Session: reserved until its first turn, title renamed to `<wp> · <title>`) and returns `{ sessionId, markdown, reused }`.
 
 The binding is stored in `board.json` as `milestoneSessions: { "<repo>#<n>:<wp>": { sessionId, createdAt } }` — a **local link**, never a copy of the work package's state. Re-clicking a package whose Session is still alive returns the same Session (`reused: true`) instead of creating another.
 
@@ -141,23 +141,24 @@ The panel then opens that Session and, only when its draft is blank, seeds the c
 
 `milestone.claim({ wp, worktree: true, mergeDesign?, base? })` is the single action that writes to a checkout. Its scope is deliberately narrow:
 
-- it creates **one new worktree** at `../wt-<slug>` on a new branch `wp/<slug>`;
+- it creates **one new worktree** at `<workspace>/.dsh/worktrees/<slug>` (configurable via `worktreeRoot`) on a new branch `wp/<slug>`;
 - it **never** switches, resets, cleans or checks out anything in the source repository — verified by a test that compares `HEAD` before and after;
 - fixed argv, no shell; branch names must match `wp/[a-z0-9-]+`; the base ref is validated;
 - **idempotent by inspection**: an existing branch or an occupied path is reported (`branch-exists`, `path-exists`) instead of being overwritten;
-- with `mergeDesign: true` it runs `git merge --no-ff origin/<ref> --no-edit` inside the new worktree, so the design travels with it;
+- it merges the design branch itself when the design is not present at the base (`git merge --no-ff origin/<ref> --no-edit` inside the new worktree), so no checkbox is needed;
 - without `worktree: true` it returns the commands and touches nothing.
 
 ## 4.3 Work brief
 
-`milestone.brief({ wp, worktree?, mergeDesign? })` composes a markdown brief for one package — the text a session should start from:
+`milestone.brief({ wp })` composes a markdown brief for one package — the text a session should start from. It probes the worktree state itself, so the text never disagrees with disk:
 
 ```
 # AL1-SQL-01 · issue #26
 > shekharreed/appbase#1 · open · L4 · 关键路径
 ## 设计      file, section, derived base ref
 ## 契约      clause/oracle/size, dependencies marked 未闭合, gates marked 未勾选
-## 开工命令  the same commands the panel shows (honours the worktree/merge toggles)
+## 工作区   (when the worktree exists: relative path, absolute path, branch)
+## 开工命令  (only when it does not exist yet)
 ## 写集      every write[] entry
 ## 验收      DoD as checkboxes
 ## 停止条件  the three stop conditions
@@ -192,10 +193,18 @@ Third top-level tab next to `board` and `map`:
 │   Owner gates G1☐ …  ·  关键路径 A → B  ·  写集冲突 X × Y
 ├─ 工具条：全部 │ 可开工 │ 被阻塞   🔍 搜索   12 / 29
 └─ 列表（可开工优先，同组按 issue 号）
-     AL1-SQL-00a  #22  open  medium  [准备开工]
+     AL1-SQL-00a  #22  open  medium  L1  关键路径
      标题 · design § · 阻塞原因
+     工作区：未创建 · 会话：未绑定
+     将创建 .dsh/worktrees/al1-sql-00a（分支 wp/al1-sql-00a）
+     [ 开工 ]  [ ▾ 更多 ]
 ```
 
+**One row, one primary action.** `开工` creates the worktree when it is missing, opens the bound Session, and seeds a blank draft with the brief; the label becomes `继续` once a Session is bound, and `准备中…` while the call runs. `▾ 更多` holds the manual paths: session only, worktree only, copy brief, copy commands.
+
+There is no worktree checkbox and no merge checkbox: the worktree is what the flow is for, and the design branch is merged only when the design is absent at the base — a decision the server makes from the same read-only probe CP1 uses.
+
+- The row's state line is a fact (`existsSync` + `board.json`), not a memory: 工作区 shows the relative path or 未创建, 会话 shows 已绑定 or 未绑定.
 - **全部** mode merges rows from every linked milestone and tags each row with its milestone, so two repositories never become indistinguishable.
 - **Grouped by parent issue** (mission / epic), collapsible, with per-group counts. Rows carry `L<n>` — the dependency depth, 1 for a leaf — and are indented by it, so "what comes first" reads top-down instead of by issue number.
 - Rows on the critical path carry a brand-coloured rail and a `关键路径` tag; `L15` in AL1 means the deepest chain is fifteen work packages long.
