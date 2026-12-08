@@ -481,6 +481,9 @@ export function milestoneView(snapshot, options = {}) {
       worktreeCommands: isolated.commands,
       designRef: issue.designRef ?? '',
       designRefSource: issue.designRefSource ?? '',
+      // A snapshot written before design-ref derivation lacks the branch; the
+      // brief would then fall back to origin/main and skip the merge.
+      designRefUnknown: typeof issue.design === 'string' && issue.design !== '' && (issue.designRef ?? '') === '',
       mergeCommands: designMergeTarget(issue.designRef) !== '' && designMergeTarget(issue.designRef) !== 'origin/main'
         ? [`git merge --no-ff ${designMergeTarget(issue.designRef)} --no-edit`]
         : [],

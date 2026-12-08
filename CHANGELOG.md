@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Stale-snapshot guard: a board synced before design-ref derivation stores the design path with no branch, so the brief fell back to `origin/main` and start skipped the merge. Rows now carry `designRefUnknown`, the tab shows a re-sync hint, and `milestone.start` reports a `design-ref-unknown` warning.
+
 ### Fixed
 
 - Milestone Sessions did not join their Workspace: creation passed only `cwd` and then detached the Session, so it stayed outside the Workspace until a first turn. Creation binds `workspaceId` (a cwd inside a Workspace subdirectory is not recognised as that Workspace, so the composer showed 选择工作区 with nothing selected) and then moves the directory into the worktree with `workingDirectory.set`, which does not change membership.

@@ -528,6 +528,9 @@ export class TaskBoardService {
       }
     }
     if (mergeRef !== undefined) worktree.merged = mergeRef
+    if (typeof issue.design === 'string' && issue.design !== '' && (issue.designRef ?? '') === '') {
+      warnings.push('design-ref-unknown')
+    }
 
     const sessionCwd = worktree.exists === true ? worktree.path : project.path
     const key = `${snapshot.repo}#${snapshot.number}:${issue.wp}`

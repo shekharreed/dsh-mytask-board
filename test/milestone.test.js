@@ -403,3 +403,20 @@ test('workBrief: a failed worktree keeps the commands and explains why', () => {
   assert.match(brief, /## 工作区创建失败/)
   assert.match(brief, /branch-exists/)
 })
+
+test('view: a snapshot without a derived design ref is flagged', () => {
+  // A board synced before design-ref derivation stores the path with no ref.
+  const snapshot = normalizeMilestone({
+    repo: 'o/r', number: 1, title: 'AL1', branch: '', gates: {}, fetchedAt: NOW,
+    issues: [
+      { number: 26, wp: 'AL1-SQL-01', design: 'docs/x.md', designRef: 'claude/b45' },
+      { number: 27, wp: 'AL1-SQL-02', design: 'docs/x.md' },
+      { number: 28, wp: 'AL1-SQL-03' },
+    ],
+  })
+  const view = milestoneView(snapshot, { now: NOW })
+  const byWp = new Map(view.wps.map((row) => [row.wp, row]))
+  assert.equal(byWp.get('AL1-SQL-01').designRefUnknown, false)
+  assert.equal(byWp.get('AL1-SQL-02').designRefUnknown, true)
+  assert.equal(byWp.get('AL1-SQL-03').designRefUnknown, false, 'no design means nothing to derive')
+})
