@@ -41,6 +41,11 @@ window.__ModuleLoader__.load({
         blockedReason: 'Why is this blocked?', rejectReason: 'Why are you sending it back?', notLinked: 'No session linked',
         createdByAi: 'AI', createdByUser: 'User', staleHint: 'Not updated in 7 days', docMissing: 'Not created yet', append: 'Append',
         conflict: 'This document changed elsewhere. Reload before saving.', readOnly: 'This deployment cannot reach the task board API.',
+        milestoneTab: 'Milestone', milestoneEmpty: 'No milestone linked', milestoneEmptyHint: 'Enter owner/repo and a milestone number, then Sync. Issues stay on GitHub; this board only caches a snapshot.',
+        milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
+        milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'closed',
+        milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
+        milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -58,6 +63,11 @@ window.__ModuleLoader__.load({
         blockedReason: '为什么受阻？', rejectReason: '打回原因？', notLinked: '未关联会话',
         createdByAi: 'AI', createdByUser: '用户', staleHint: '超过 7 天未更新', docMissing: '尚未创建', append: '追加',
         conflict: '文档已在别处修改。请重新加载后再保存。', readOnly: '当前部署无法连接任务看板接口。',
+        milestoneTab: '里程碑', milestoneEmpty: '尚未关联里程碑', milestoneEmptyHint: '填写 owner/repo 与里程碑编号后点击同步。issue 仍以 GitHub 为准，这里只缓存快照。',
+        milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
+        milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已关闭',
+        milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
+        milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
       },
     }
 
@@ -586,7 +596,7 @@ window.__ModuleLoader__.load({
       const field = { flex: '1 1 220px', padding: '5px 9px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: '20px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' }
       const form = h('div', { style: { ...card, marginBottom: '10px' } },
         h('div', { style: row },
-          h('input', { value: repo, onChange: (event) => onRepo(event.target.value), placeholder: 'owner/repo', 'aria-label': t('milestoneRepo'), spellCheck: false, style: field }),
+          h('input', { value: repo, onChange: (event) => onRepo(event.target.value), placeholder: 'owner/repo', 'aria-label': t('milestoneRepo'), spellCheck: false, style: { ...field, maxWidth: '460px' } }),
           h('input', { value: number, onChange: (event) => onNumber(event.target.value), placeholder: '1', 'aria-label': t('milestoneNumber'), inputMode: 'numeric', style: { ...field, flex: '0 0 84px' } }),
           h(ActionButton, { primary: true, onClick: onSync, disabled: busy }, busy ? t('saving') : t('milestoneSync')),
           milestone ? h(ActionButton, { onClick: onClear, disabled: busy }, t('milestoneClear')) : null),

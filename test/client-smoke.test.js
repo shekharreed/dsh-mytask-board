@@ -95,3 +95,15 @@ test('BoardPanel renders board, capability map and milestone tabs', async () => 
   assert.match(code, /wp\.worktreeCommands/)
   assert.match(code, /function MilestoneTab\(props\)/)
 })
+
+
+test('client DICT carries every milestone key in en and zh', async () => {
+  const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const keys = ['milestoneTab', 'milestoneEmpty', 'milestoneEmptyHint', 'milestoneRepo', 'milestoneNumber', 'milestoneSync', 'milestoneClear', 'milestoneSynced',
+    'milestoneFetched', 'milestoneStale', 'milestoneWps', 'milestoneReady', 'milestoneBlocked', 'milestoneClosed', 'milestoneBroken', 'milestoneGates',
+    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied']
+  for (const key of keys) {
+    const hits = code.split(`${key}: '`).length - 1
+    assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)
+  }
+})
