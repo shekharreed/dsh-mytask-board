@@ -4,6 +4,7 @@
  */
 
 import { BoardError, countByStatus, MAX_TITLE, STATUSES, taskSummary } from '../core/board.js'
+import { milestoneView } from '../core/milestone.js'
 
 /** Local `defineTool`: convert the per-property DSL to one JSON Schema root. */
 function defineTool(options) {
@@ -43,6 +44,73 @@ function errorSchema() {
 }
 
 const TASK_OBJECT = { type: 'object', additionalProperties: true }
+
+const MILESTONE_STATUS_SCHEMA = {
+  type: 'object',
+  additionalProperties: true,
+  required: ['linked', 'totals'],
+  properties: {
+    linked: { type: 'boolean' },
+    repo: { type: 'string' },
+    number: { type: 'integer' },
+    title: { type: 'string' },
+    branch: { type: 'string' },
+    fetchedAt: { type: 'string' },
+    stale: { type: 'boolean' },
+    hint: { type: 'string' },
+    totals: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['wps', 'ready', 'blocked', 'closed', 'other', 'broken'],
+      properties: {
+        wps: { type: 'integer' }, ready: { type: 'integer' }, blocked: { type: 'integer' },
+        closed: { type: 'integer' }, other: { type: 'integer' }, broken: { type: 'integer' },
+      },
+    },
+    gates: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: ['id', 'checked'], properties: { id: { type: 'string' }, checked: { type: 'boolean' } } },
+    },
+    ready: { type: 'array', items: { type: 'string' } },
+    criticalPath: { type: 'array', items: { type: 'string' } },
+    collisions: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: ['a', 'b'], properties: { a: { type: 'string' }, b: { type: 'string' } } },
+    },
+    blocked: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['wp', 'number', 'reasons'],
+        properties: { wp: { type: 'string' }, number: { type: 'integer' }, reasons: { type: 'array', items: { type: 'string' } } },
+      },
+    },
+  },
+}
+
+const EMPTY_TOTALS = { wps: 0, ready: 0, blocked: 0, closed: 0, other: 0, broken: 0 }
+
+/** Render a milestone view for the model; reasons first, because that is the answer. */
+function milestoneText(value) {
+  if (value.linked !== true) return value.hint ?? 'No milestone is linked for this workspace.'
+  const totals = value.totals
+  const parts = [
+    `Milestone ${value.repo}#${value.number} ${value.title}${value.stale === true ? ' [stale]' : ''} - fetched ${value.fetchedAt}`,
+    `wps=${totals.wps} ready=${totals.ready} blocked=${totals.blocked} closed=${totals.closed} other=${totals.other} broken=${totals.broken}`,
+    `gates: ${(value.gates ?? []).map((gate) => `${gate.id}${gate.checked ? 'x' : '-'}`).join(' ')}`,
+  ]
+  if (value.branch) parts.push(`design branch: ${value.branch}`)
+  if ((value.criticalPath ?? []).length > 0) parts.push(`critical path (${value.criticalPath.length}): ${value.criticalPath.join(' -> ')}`)
+  if ((value.collisions ?? []).length > 0) parts.push(`write conflicts: ${value.collisions.map((item) => `${item.a} x ${item.b}`).join(', ')}`)
+  if ((value.ready ?? []).length > 0) parts.push(`ready: ${value.ready.join(', ')}`)
+  if ((value.blocked ?? []).length > 0) {
+    parts.push(`blocked: ${value.blocked.slice(0, 8).map((row) => `${row.wp} (${row.reasons.join('; ')})`).join(' | ')}`)
+    if (value.blocked.length > 8) parts.push(`... ${value.blocked.length - 8} more blocked`)
+  }
+  return parts.join('\n')
+}
+
 const TASK_LIST_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -391,6 +459,53 @@ export function registerTools(ctx, service, config = {}) {
       })
     },
     presentCall: (args) => present(`Write ${args.kind} ${args.id}`, 'other', args.id),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'milestone_status',
+    description: [
+      'Read the milestone snapshot cached for this workspace and report what can start: work packages, block reasons, owner gates, critical path and write-set conflicts.',
+      'Read-only. GitHub stays the source of truth; the cache is refreshed from the board Milestone tab (owner/repo + number + Sync), not by this tool.',
+      'Use it before asking the user "what next" or before telling them a work package can begin.',
+    ].join(' '),
+    parameters: {},
+    output: output(MILESTONE_STATUS_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code === undefined ? milestoneText(value) : errorText(value),
+    }]),
+    isConcurrencySafe: () => true,
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        const board = await service.board(project)
+        const view = milestoneView(board.milestone)
+        if (view === null) {
+          return {
+            linked: false,
+            totals: EMPTY_TOTALS,
+            hint: 'No milestone is linked for this workspace. Ask the user to link one in the Milestone tab (owner/repo + number, then Sync).',
+          }
+        }
+        return {
+          linked: true,
+          repo: view.repo,
+          number: view.number,
+          title: view.title,
+          branch: view.branch,
+          fetchedAt: view.fetchedAt,
+          stale: view.stale,
+          totals: view.totals,
+          gates: view.gates,
+          ready: view.ready,
+          criticalPath: view.criticalPath,
+          collisions: view.collisions.map((item) => ({ a: item.a, b: item.b })),
+          blocked: view.wps
+            .filter((row) => row.ready !== true && row.state !== 'closed')
+            .map((row) => ({ wp: row.wp, number: row.number, reasons: row.reasons })),
+        }
+      }, { allowSubagent: true })
+    },
+    presentCall: () => present('Milestone status', 'read'),
   }))
 
 }

@@ -64,6 +64,12 @@ The derived view also rides on the existing `GET /api/task-board/state` response
 
 Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT`; `gh` missing, unauthenticated, timed out, or repository unreachable → `502 UNAVAILABLE` with the last stderr lines.
 
+## 4.1 Agent tool
+
+`milestone_status` (read-only, parameters `{}`) returns the cached view for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals (`wps/ready/blocked/closed/other/broken`), owner gates, `ready`, `criticalPath`, `collisions`, and every blocked row with its reasons. When nothing is linked it returns `linked: false` plus a hint, never an error — an empty link is a normal state.
+
+Refreshing the cache is deliberately *not* a tool: it is a network action the user triggers from the tab (`milestone.sync`), so an agent cannot silently re-read GitHub mid-turn.
+
 ## 5. UI
 
 Third top-level tab next to `board` and `map`:
