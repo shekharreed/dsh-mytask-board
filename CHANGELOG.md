@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Milestone Sessions did not join their Workspace: creation passed only `cwd` and then detached the Session, so it stayed outside the Workspace until a first turn. Creation now passes `workspaceId` and attaches immediately.
+- Re-clicking a package reused a Session whose directory was the checkout root even after the worktree existed. Reuse now aligns the directory through `workingDirectory.set`, and falls back to a fresh Session when the deployment cannot resolve the Agent.
+
 ### Changed
 
 - The milestone row is now one primary action plus two fact lines: 开工 / 继续 / 准备中…, with the worktree state and Session binding shown as facts. The worktree and merge checkboxes are gone; the command block moved behind 更多 → 复制命令, and the summary line states what will be created.

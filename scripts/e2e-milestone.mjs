@@ -84,17 +84,41 @@ try {
   check('dependency layers are derived', view.wps.every((row) => row.layer >= 1), view.wps.map((r) => `L${r.layer}`).join(' '))
 
   // ---- 2. persistence through the real service + store
+  // A stateful stand-in for the Host services the board talks to: session
+  // creation, the committed directory, and Workspace membership.
   const created = new Set()
+  const dirs = new Map()
+  const attached = new Set()
   const routes = new Map()
+  const workspace = {
+    id: 'e2e',
+    title: 'e2e',
+    path: repoPath,
+    sessionIds: [],
+    async attachSession(id) {
+      attached.add(id)
+      if (!workspace.sessionIds.includes(id)) workspace.sessionIds.push(id)
+    },
+    async detachSession(id) {
+      const index = workspace.sessionIds.indexOf(id)
+      if (index >= 0) workspace.sessionIds.splice(index, 1)
+    },
+  }
   const fakeCtx = {
     inject: (deps, fn) => fn(fakeCtx),
     effect: (factory) => factory(),
     connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => {} } } },
     get: (name) => ({
-      workspaceRegistry: { get: (id) => (id === 'e2e' ? { id: 'e2e', title: 'e2e', path: repoPath } : undefined), list: () => [] },
-      workingDirectory: { get: () => repoPath },
-      sessions: { get: (id) => (created.has(id) ? { id } : undefined) },
-      sessionController: { create: async ({ sessionId }) => { created.add(sessionId); return { sessionId } } },
+      workspaceRegistry: { get: (id) => (id === 'e2e' ? workspace : undefined), list: () => [workspace] },
+      workingDirectory: {
+        get: (session) => dirs.get(session.id) ?? session.header?.cwd ?? repoPath,
+        set: async (agent, path) => { dirs.set(agent.id, path); return path },
+      },
+      sessions: { get: (id) => (created.has(id) ? { id, header: { cwd: dirs.get(id) } } : undefined) },
+      sessionController: {
+        create: async ({ sessionId, cwd }) => { created.add(sessionId); dirs.set(sessionId, cwd); return { sessionId } },
+        resolveAgent: async (id) => (created.has(id) ? { agent: { id } } : { error: { code: 'session/not-found' } }),
+      },
       sessionTitle: { rename: () => {} },
       sessionQuery: undefined,
       sessionProjectionCache: undefined,
@@ -154,6 +178,7 @@ try {
   check('the brief travels with the session', typeof first.markdown === 'string' && first.markdown.includes('E2E-A-01'))
   const second = await service.milestoneSession(project, { wp: 'E2E-A-01' })
   check('re-clicking reuses the live session', second.sessionId === first.sessionId && second.reused === true)
+  check('the session joins the workspace immediately', attached.has(first.sessionId))
   const afterBind = await service.state(project)
   const binding = afterBind.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`]
   check('the binding is persisted by key', binding?.sessionId === first.sessionId, JSON.stringify(binding ?? null))
@@ -176,6 +201,9 @@ try {
     started.brief.includes('## 工作区') && !started.brief.includes('git worktree add'))
   check('start did not merge a design that is already on the base', started.mergeRef === '', started.mergeRef)
 
+  check('reuse moves a session that was created before the worktree existed',
+    started.sessionReused === true && started.sessionMoved === true && dirs.get(started.sessionId) === started.worktree.path,
+    `${started.sessionMoved} -> ${dirs.get(started.sessionId)}`)
   const again2 = await service.milestoneStart(project, { wp: 'E2E-A-01' })
   check('start is idempotent', again2.worktree.created === false && again2.sessionReused === true)
   check('the source checkout did not move during start',

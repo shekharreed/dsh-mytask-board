@@ -133,6 +133,8 @@ The panel does not show the block by default any more: the row states what will 
 
 `milestone.session({ wp })` creates the execution Session for one package (same lifecycle as a task Session: reserved until its first turn, title renamed to `<wp> · <title>`) and returns `{ sessionId, markdown, reused }`.
 
+The Session is created with `workspaceId` and attached to the Workspace immediately (a milestone Session is opened deliberately; it must not wait for a first turn the way a reserved task Session does). Re-clicking a package whose Session sits in the checkout root after its worktree exists moves it there through `workingDirectory.set`, and only falls back to a new Session when the Agent cannot be resolved.
+
 The binding is stored in `board.json` as `milestoneSessions: { "<repo>#<n>:<wp>": { sessionId, createdAt } }` — a **local link**, never a copy of the work package's state. Re-clicking a package whose Session is still alive returns the same Session (`reused: true`) instead of creating another.
 
 The panel then opens that Session and, only when its draft is blank, seeds the conversation with the work brief. A dead Session id is ignored and replaced on the next click.

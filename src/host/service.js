@@ -346,6 +346,66 @@ export class TaskBoardService {
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown, base?: unknown}} input
    */
   /**
+   * Attach a provisioned Session to its Workspace immediately. Milestone
+   * Sessions are opened deliberately from the panel, so they must not wait for
+   * a first turn the way a reserved task Session does.
+   * @param {Project} project
+   * @param {string} sessionId
+   */
+  async attachToWorkspace(project, sessionId) {
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined || typeof workspace.attachSession !== 'function') return false
+    if (workspace.sessionIds?.includes?.(sessionId)) {
+      this._reservedSessions.delete(sessionId)
+      return true
+    }
+    try {
+      await workspace.attachSession(sessionId)
+      this._reservedSessions.delete(sessionId)
+      return true
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not attach Milestone Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /**
+   * The committed directory of a Session, falling back to its header.
+   * @param {string} sessionId
+   */
+  sessionDirectory(sessionId) {
+    const session = this.sessions?.get?.(sessionId)
+    if (session === undefined) return undefined
+    try {
+      const directory = this.workingDirectory?.get?.(session)
+      if (typeof directory === 'string' && directory !== '') return directory
+    } catch { /* fall through to the header */ }
+    return typeof session.header?.cwd === 'string' ? session.header.cwd : undefined
+  }
+
+  /**
+   * Move an existing Session to a directory through the Host operation that owns
+   * it. Returns false when the deployment cannot resolve the Session's Agent.
+   * @param {string} sessionId
+   * @param {string} path
+   */
+  async moveSession(sessionId, path) {
+    const controller = this.sessionController
+    const workingDirectory = this.workingDirectory
+    if (controller === undefined || typeof controller.resolveAgent !== 'function') return false
+    if (workingDirectory === undefined || typeof workingDirectory.set !== 'function') return false
+    try {
+      const resolved = await controller.resolveAgent(sessionId)
+      if (resolved?.agent === undefined) return false
+      await workingDirectory.set(resolved.agent, path)
+      return true
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not move Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+  }
+
+  /**
    * Resolve the worktree location for one package. The root is configurable but
    * must stay inside the workspace, so a Session created there keeps its
    * Workspace mapping and the path stays git-ignored by the repo's `.dsh/` rule.
@@ -472,7 +532,17 @@ export class TaskBoardService {
     const sessionCwd = worktree.exists === true ? worktree.path : project.path
     const key = `${snapshot.repo}#${snapshot.number}:${issue.wp}`
     const bound = board.milestoneSessions[key]?.sessionId
-    let sessionId = typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined ? bound : undefined
+    let sessionId
+    let sessionMoved = false
+    if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
+      const current = this.sessionDirectory(bound)
+      if (current === sessionCwd) {
+        sessionId = bound
+      } else if (await this.moveSession(bound, sessionCwd)) {
+        sessionId = bound
+        sessionMoved = true
+      }
+    }
     const sessionReused = sessionId !== undefined
     if (sessionId === undefined) {
       const created = await this.provisionMilestoneSession(project, { wp: issue.wp, title: issue.title, cwd: sessionCwd })
@@ -494,6 +564,7 @@ export class TaskBoardService {
       branch,
       sessionId,
       sessionReused,
+      sessionMoved,
       sessionCwd,
       worktree,
       mergeRef: mergeRef ?? '',
@@ -540,11 +611,13 @@ export class TaskBoardService {
       mergeDesign: input.mergeDesign === true,
       worktreeState: worktree,
     })
+    const cwd = worktree.exists === true ? worktree.path : project.path
     const bound = board.milestoneSessions[key]?.sessionId
     if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
-      return { sessionId: bound, markdown, reused: true }
+      const current = this.sessionDirectory(bound)
+      if (current === cwd) return { sessionId: bound, markdown, reused: true, sessionCwd: cwd }
+      if (await this.moveSession(bound, cwd)) return { sessionId: bound, markdown, reused: true, sessionMoved: true, sessionCwd: cwd }
     }
-    const cwd = worktree.exists === true ? worktree.path : project.path
     const created = await this.provisionMilestoneSession(project, { wp, title: issue.title, cwd })
     if (typeof created.error === 'string') throw new BoardError('unavailable', created.error)
     const result = await this.store.withBoard(project.path, this.meta(project), undefined, async (current) => {
@@ -567,9 +640,13 @@ export class TaskBoardService {
         return { error: 'Session creation is unavailable in this deployment.' }
       }
       const requestedId = `session-${randomUUID()}`
-      const created = await controller.create({ sessionId: requestedId, cwd: item.cwd ?? project.path })
+      const created = await controller.create({
+        sessionId: requestedId,
+        cwd: item.cwd ?? project.path,
+        workspaceId: project.workspaceId,
+      })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
-      await this.reserveSession(project, sessionId)
+      await this.attachToWorkspace(project, sessionId)
       const session = this.sessions?.get?.(sessionId)
       if (session !== undefined) {
         try { this.sessionTitle?.rename?.(session, `${item.wp} · ${item.title.replace(/^\[WP\]\s*/, '')}`) } catch { /* display only */ }
