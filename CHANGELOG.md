@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `src/core/milestone.js`: dependency-free contract parsing (`wp`, `depends`, `owner_gates`, `write`, `dod`) and derived view (ready/blocked, critical path, collisions).
 - `milestone.sync` / `milestone.clear` actions; the derived view rides on `GET /api/task-board/state`.
 - Start commands per work package (`claimPlan`): branch, optional isolated worktree, design section and clause/oracle annotations. Printed and copied only; the plugin never spawns git.
+- `milestone_status({ wp, base? })`: one call returns that package's contract (design section, clause/oracle, write scope, DoD), block reasons, start commands and CP1 status against a git base.
 - `milestone_status` agent tool: read-only report of what can start and why not (gates, block reasons, critical path, write conflicts). Refreshing stays a user action in the tab.
 - `docs/MILESTONE-TAB.md`.
 

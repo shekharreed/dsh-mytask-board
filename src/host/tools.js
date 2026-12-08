@@ -5,6 +5,7 @@
 
 import { BoardError, countByStatus, MAX_TITLE, STATUSES, taskSummary } from '../core/board.js'
 import { milestoneView } from '../core/milestone.js'
+import { checkDesigns } from './design.js'
 
 /** Local `defineTool`: convert the per-property DSL to one JSON Schema root. */
 function defineTool(options) {
@@ -124,6 +125,97 @@ function milestoneText(value) {
   return (value.milestones ?? []).map(milestoneRowText).join('\n\n')
 }
 
+
+
+/** CP1 for one design file; a checkout problem degrades to status "unavailable". */
+async function cp1Of(cwd, design, base) {
+  if (typeof design !== 'string' || design === '') return { status: 'no-design' }
+  try {
+    const result = await checkDesigns({ cwd, base: typeof base === 'string' && base.trim() !== '' ? base.trim() : undefined, designs: [design] })
+    const info = result.files[design] ?? { status: 'absent' }
+    return { status: info.status, base: result.base, resolved: result.resolved, rev: info.rev ?? '', anchor: info.anchor ?? '' }
+  } catch (error) {
+    return { status: 'unavailable', message: error instanceof BoardError ? error.message : String(error) }
+  }
+}
+
+const MILESTONE_CONTRACT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['design', 'designSection', 'clause', 'oracle', 'size', 'depends', 'gates', 'write', 'dod'],
+  properties: {
+    design: { type: 'string' },
+    designSection: { type: 'string' },
+    clause: { type: 'string' },
+    oracle: { type: 'string' },
+    size: { type: 'string' },
+    depends: { type: 'array', items: { type: 'string' } },
+    gates: { type: 'array', items: { type: 'string' } },
+    write: { type: 'array', items: { type: 'string' } },
+    dod: { type: 'array', items: { type: 'string' } },
+  },
+}
+
+const MILESTONE_CP1_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['status'],
+  properties: {
+    status: { type: 'string', enum: ['none', 'body', 'absent', 'unpinned', 'missing', 'unavailable', 'no-design'] },
+    base: { type: 'string' },
+    resolved: { type: 'string' },
+    rev: { type: 'string' },
+    anchor: { type: 'string' },
+    message: { type: 'string' },
+  },
+}
+
+const MILESTONE_DETAIL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['linked', 'milestone', 'wp', 'number', 'title', 'state', 'ready', 'blocking', 'contract', 'commands', 'cp1'],
+  properties: {
+    linked: { type: 'boolean' },
+    milestone: { type: 'string' },
+    wp: { type: 'string' },
+    number: { type: 'integer' },
+    title: { type: 'string' },
+    state: { type: 'string' },
+    ready: { type: 'boolean' },
+    blocking: { type: 'array', items: { type: 'string' } },
+    contract: MILESTONE_CONTRACT_SCHEMA,
+    commands: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['default', 'worktree'],
+      properties: {
+        default: { type: 'array', items: { type: 'string' } },
+        worktree: { type: 'array', items: { type: 'string' } },
+      },
+    },
+    cp1: MILESTONE_CP1_SCHEMA,
+  },
+}
+
+/** Render one work package: contract first, then the two checkpoints. */
+function milestoneDetailText(value) {
+  const contract = value.contract
+  const parts = [
+    `WP ${value.wp} (#${value.number}, ${value.state}) in ${value.milestone} - ${value.ready ? 'READY' : 'blocked'}`,
+    `  design: ${contract.design}${contract.designSection ? ` \u00b7 ${contract.designSection}` : ''}`,
+    `  clause: ${contract.clause} \u00b7 oracle: ${contract.oracle}${contract.size ? ` \u00b7 size: ${contract.size}` : ''}`,
+    `  depends: ${contract.depends.join(', ') || 'none'} \u00b7 owner gates: ${contract.gates.join(', ') || 'none'}`,
+  ]
+  if (value.blocking.length > 0) parts.push(`  blocked: ${value.blocking.join('; ')}`)
+  const cp1 = value.cp1
+  parts.push(`  CP1: ${cp1.status}${cp1.base ? ` (${cp1.base} @ ${cp1.resolved}${cp1.rev ? `, rev ${cp1.rev}` : ''}${cp1.anchor ? `, anchor ${cp1.anchor}` : ''})` : ''}${cp1.message ? ` - ${cp1.message}` : ''}`)
+  parts.push(`  write (${contract.write.length}): ${contract.write.slice(0, 10).join(', ')}${contract.write.length > 10 ? ` (+${contract.write.length - 10})` : ''}`)
+  parts.push('  dod:')
+  for (const entry of contract.dod) parts.push(`    - ${entry}`)
+  parts.push(`  start: ${value.commands.default.join(' && ')}`)
+  return parts.join('\n')
+}
+
 const TASK_LIST_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -175,6 +267,11 @@ const TASK_DOC_SCHEMA = {
 
 function output(success, render) {
   return { schema: { oneOf: [success, errorSchema()] }, render }
+}
+
+/** Several success shapes plus the shared error shape. */
+function outputOneOf(successes, render) {
+  return { schema: { oneOf: [...successes, errorSchema()] }, render }
 }
 
 function errorText(value) {
@@ -480,17 +577,56 @@ export function registerTools(ctx, service, config = {}) {
       'Read the milestone snapshot cached for this workspace and report what can start: work packages, block reasons, owner gates, critical path and write-set conflicts.',
       'Read-only. GitHub stays the source of truth; the cache is refreshed from the board Milestone tab (owner/repo + number + Sync), not by this tool.',
       'Use it before asking the user "what next" or before telling them a work package can begin.',
+      'Pass `wp` to get one package\'s full contract (design section, clause, write scope, DoD), block reasons, start commands and CP1 status in a single call; `base` selects the ref for the CP1 probe (default origin/main).',
     ].join(' '),
-    parameters: {},
-    output: output(MILESTONE_STATUS_SCHEMA, (args, value) => [{
+    parameters: {
+      wp: { type: 'string', description: 'Work package id such as AL1-SQL-01. Returns that package contract (design, clause, write, dod), its block reasons, start commands and CP1 status instead of the milestone summary.' },
+      base: { type: 'string', description: 'Git ref for the CP1 probe; defaults to origin/main.' },
+    },
+    output: outputOneOf([MILESTONE_STATUS_SCHEMA, MILESTONE_DETAIL_SCHEMA], (args, value) => [{
       type: 'text',
-      text: value.code === undefined ? milestoneText(value) : errorText(value),
+      text: value.code !== undefined
+        ? errorText(value)
+        : value.wp === undefined ? milestoneText(value) : milestoneDetailText(value),
     }]),
     isConcurrencySafe: () => true,
     execute(args, exec) {
       return runForCaller(exec, TOOL_ERRORS, async (agent) => {
         const project = service.resolveForAgent(agent)
         const board = await service.board(project)
+        const wanted = typeof args.wp === 'string' ? args.wp.trim() : ''
+        if (wanted !== '') {
+          for (const snapshot of board.milestones) {
+            const issue = snapshot.issues.find((item) => item.wp === wanted)
+            if (issue === undefined) continue
+            const view = milestoneView(snapshot)
+            const row = view.wps.find((item) => item.wp === wanted)
+            return {
+              linked: true,
+              milestone: `${snapshot.repo}#${snapshot.number}`,
+              wp: wanted,
+              number: issue.number,
+              title: issue.title,
+              state: issue.state,
+              ready: row?.ready === true,
+              blocking: row?.reasons ?? [],
+              contract: {
+                design: issue.design,
+                designSection: issue.designSection,
+                clause: issue.clause,
+                oracle: issue.oracle,
+                size: issue.size,
+                depends: issue.depends,
+                gates: issue.gates,
+                write: issue.write,
+                dod: issue.dod,
+              },
+              commands: { default: row?.commands ?? [], worktree: row?.worktreeCommands ?? [] },
+              cp1: await cp1Of(project.path, issue.design, args.base),
+            }
+          }
+          throw new BoardError('not_found', `no work package ${wanted} in any linked milestone`)
+        }
         const views = board.milestones.map((item) => milestoneView(item)).filter((item) => item !== null)
         if (views.length === 0) {
           return {

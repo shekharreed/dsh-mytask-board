@@ -67,7 +67,24 @@ Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT
 
 ## 4.1 Agent tool
 
-`milestone_status` (read-only, parameters `{}`) returns one row per linked milestone for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals (`wps/ready/blocked/closed/other/broken`), owner gates, `ready`, `criticalPath`, `collisions`, and every blocked row with its reasons. When nothing is linked it returns `linked: false` plus a hint, never an error — an empty link is a normal state.
+`milestone_status` is read-only and has two shapes.
+
+**Summary** (`{}`) returns one row per linked milestone for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals (`wps/ready/blocked/closed/other/broken`), owner gates, `ready`, `criticalPath`, `collisions`, and every blocked row with its reasons. When nothing is linked it returns `linked: false` plus a hint, never an error — an empty link is a normal state.
+
+**One work package** (`{ wp, base? }`) returns the execution context for that package in a single call:
+
+```
+WP AL1-SQL-01 (#26, open) in shekharreed/appbase#1 - blocked
+  design: docs/architecture/designs/AL1-SQL-SEAM.md · §3, §4.5, §9
+  clause: AL-SQL-16 · oracle: spec · size: medium
+  depends: AL1-SQL-00 · owner gates: G1, G2, G5, G7
+  blocked: depends open: AL1-SQL-00; owner gates unchecked: G1, G2, G5, G7
+  CP1: none (al1/49-on-main @ 5bcbbc4f3ec4, rev 64409e038c20, anchor f809241509fa)
+  write (11): …
+  dod: …  start: git fetch origin && git switch -c wp/al1-sql-01 origin/main
+```
+
+This is the reason the tool exists: the contract, the two checkpoints and the start commands arrive together, so an execution session does not need a second round trip to `gh issue view`.
 
 Refreshing the cache is deliberately *not* a tool: it is a network action the user triggers from the tab (`milestone.sync`), so an agent cannot silently re-read GitHub mid-turn.
 

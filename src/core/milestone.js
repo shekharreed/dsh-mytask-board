@@ -78,7 +78,15 @@ export function parseContract(block) {
     const value = stripComment(pair[2])
     if (key === 'depends') out.depends = ids(value)
     else if (key === 'owner_gates') out.gates = value.match(GATE_ID) ?? []
-    else if (key !== 'write' && key !== 'dod') out[key] = value.replace(/^["']|["']$/g, '')
+    else if (key === 'write' || key === 'dod') {
+      // Block lists are the documented form; accept an inline [a, b] too.
+      const inline = /^\[(.*)\]$/.exec(value)
+      if (inline !== null) {
+        const items = inline[1].split(',').map((entry) => stripComment(entry).replace(/^["']|["']$/g, '')).filter((entry) => entry !== '')
+        const cap = key === 'write' ? MAX_WRITE_ENTRIES : MAX_DOD_ENTRIES
+        for (const entry of items.slice(0, cap)) out[key].push(entry)
+      }
+    } else out[key] = value.replace(/^["']|["']$/g, '')
   }
   out.depends = [...new Set(out.depends)]
   out.gates = [...new Set(out.gates)].sort()
