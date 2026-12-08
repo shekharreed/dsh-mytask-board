@@ -4,7 +4,7 @@
  */
 
 import { BoardError, countByStatus, MAX_TITLE, STATUSES, taskSummary } from '../core/board.js'
-import { milestoneView } from '../core/milestone.js'
+import { milestoneView, workBrief } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
 
 /** Local `defineTool`: convert the per-property DSL to one JSON Schema root. */
@@ -177,7 +177,7 @@ const MILESTONE_CP1_SCHEMA = {
 const MILESTONE_DETAIL_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['linked', 'milestone', 'wp', 'number', 'title', 'state', 'ready', 'blocking', 'designRef', 'designRefSource', 'contract', 'commands', 'cp1'],
+  required: ['linked', 'milestone', 'wp', 'number', 'title', 'state', 'ready', 'blocking', 'designRef', 'designRefSource', 'contract', 'brief', 'commands', 'cp1'],
   properties: {
     linked: { type: 'boolean' },
     milestone: { type: 'string' },
@@ -190,6 +190,7 @@ const MILESTONE_DETAIL_SCHEMA = {
     designRef: { type: 'string' },
     designRefSource: { type: 'string' },
     contract: MILESTONE_CONTRACT_SCHEMA,
+    brief: { type: 'string' },
     commands: {
       type: 'object',
       additionalProperties: false,
@@ -220,6 +221,7 @@ function milestoneDetailText(value) {
   parts.push('  dod:')
   for (const entry of contract.dod) parts.push(`    - ${entry}`)
   parts.push(`  start: ${value.commands.default.join(' && ')}`)
+  if (typeof value.brief === 'string' && value.brief !== '') parts.push('', value.brief)
   return parts.join('\n')
 }
 
@@ -630,6 +632,9 @@ export function registerTools(ctx, service, config = {}) {
               designRef: issue.designRef ?? '',
               designRefSource: issue.designRefSource ?? '',
               commands: { default: row?.commands ?? [], worktree: row?.worktreeCommands ?? [] },
+              brief: row === undefined
+                ? ''
+                : workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }),
               cp1: await cp1Of(project.path, issue.design, issue.designRef),
             }
           }

@@ -11,7 +11,7 @@ import {
   getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSnapshot, setProjectMap, setTaskDoc,
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
-import { milestoneView } from '../core/milestone.js'
+import { milestoneView, workBrief } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
 import { fetchMilestone } from './milestone.js'
 
@@ -308,6 +308,33 @@ export class TaskBoardService {
       cwd: project.path,
       groups: [...groups].map(([ref, designs]) => ({ ref, designs: [...designs] })),
     })
+  }
+
+  /**
+   * Compose the start brief for one work package: design anchor, contract,
+   * commands, write scope, DoD and the stop conditions.
+   * @param {Project} project
+   * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown}} input
+   */
+  async milestoneBrief(project, input = {}) {
+    const wp = typeof input.wp === 'string' ? input.wp.trim() : ''
+    if (wp === '') throw new BoardError('invalid_input', 'wp is required')
+    const board = await this.board(project)
+    for (const snapshot of board.milestones) {
+      const issue = snapshot.issues.find((item) => item.wp === wp)
+      if (issue === undefined) continue
+      const view = milestoneView(snapshot)
+      const row = view.wps.find((item) => item.wp === wp)
+      if (row === undefined) continue
+      return {
+        wp,
+        markdown: workBrief({ ...row, milestone: `${snapshot.repo}#${snapshot.number}`, write: issue.write, dod: issue.dod }, {
+          worktree: input.worktree === true,
+          mergeDesign: input.mergeDesign === true,
+        }),
+      }
+    }
+    throw new BoardError('not_found', `no work package ${wp} in any linked milestone`)
   }
 
   /**

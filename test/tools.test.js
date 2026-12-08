@@ -117,6 +117,9 @@ test('milestone_status({ wp }): returns the contract, blocking and start command
   assert.deepEqual(value.contract.write, ['packages/services/sql/**'])
   assert.deepEqual(value.contract.dod, ['pnpm check:traceability', 'pnpm verify'])
   assert.deepEqual(value.blocking, ['depends open: AL1-SQL-00', 'owner gates unchecked: G1, G2'])
+  assert.match(value.brief, /^# AL1-SQL-01 · issue #26/)
+  assert.match(value.brief, /## 写集/)
+  assert.match(value.brief, /- \[ \] `pnpm check:traceability`/)
   assert.ok(value.commands.default.includes('git switch -c wp/al1-sql-01 origin/main'))
   // the workspace path in the harness does not exist, so the probe degrades
   assert.equal(value.cp1.status, 'unavailable')

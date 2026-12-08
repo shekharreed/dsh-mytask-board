@@ -333,6 +333,60 @@ function collisionsOf(wps) {
   return out
 }
 
+/**
+ * Compose the work brief a session starts from: design anchor, contract, the
+ * exact commands, the write scope, the DoD and the three stop conditions. It is
+ * markdown because it is pasted into a conversation, not parsed.
+ * @param {ReturnType<typeof milestoneView>['wps'][number] & { milestone?: string }} row
+ * @param {{worktree?: boolean, mergeDesign?: boolean}} [options]
+ */
+export function workBrief(row, options = {}) {
+  const plan = claimPlan(row, options)
+  const lines = [
+    `# ${row.wp} · issue #${row.number}`,
+    '',
+    `> ${[row.milestone, row.state, `L${row.layer}`, row.critical ? '关键路径' : ''].filter(Boolean).join(' · ')}`,
+    '',
+    `**${row.title}**`,
+    '',
+    '## 设计',
+    '',
+    `- 文件：\`${row.design}\``,
+    `- 小节：${row.designSection || '（未指定，通读全文）'}`,
+    `- 基线：\`${row.designRef || 'origin/main'}\`${row.designRefSource ? `（${row.designRefSource}）` : ''}`,
+  ]
+  if (row.cp1 !== undefined) lines.push(`- CP1：${row.cp1}`)
+  lines.push(
+    '',
+    '## 契约',
+    '',
+    `- clause：\`${row.clause}\` · oracle：${row.oracle}${row.size ? ` · size：${row.size}` : ''}`,
+    `- depends：${row.depends.length === 0 ? '无' : row.depends.map((dep) => (row.openDeps?.includes(dep) ? `${dep}（未闭合）` : dep)).join('、')}`,
+    `- owner gates：${row.gates.length === 0 ? '无' : row.gates.map((gate) => (row.gatesUnchecked?.includes(gate) ? `${gate}（未勾选）` : gate)).join('、')}`,
+    '',
+    '## 开工命令',
+    '',
+    '```bash',
+    ...plan.commands,
+    '```',
+    '',
+    '## 写集（只改这些路径）',
+    '',
+    ...(row.write ?? []).map((entry) => `- \`${entry}\``),
+    '',
+    '## 验收（DoD）',
+    '',
+    ...(row.dod ?? []).map((entry) => `- [ ] \`${entry}\``),
+    '',
+    '## 停止条件',
+    '',
+    '- 要改 `write[]`、设计小节或 issue 里的契约 → 停',
+    '- 要让门禁变绿而放宽规则、改断言、加 skip → 停',
+    '- 跨 mission 的决策（新依赖、第三种数据库、范围变更）→ 停',
+  )
+  return lines.join('\n')
+}
+
 /** Longest chain of `depends` edges; independent of order in the snapshot. */
 function criticalPathOf(wps) {
   const byWp = new Map(wps.map((wp) => [wp.wp, wp]))
@@ -401,7 +455,9 @@ export function milestoneView(snapshot, options = {}) {
       oracle: issue.oracle,
       size: issue.size,
       depends: issue.depends,
+      openDeps,
       gates: issue.gates,
+      gatesUnchecked: issue.gates.filter((gate) => snapshot.gates[gate] !== true),
       branch: checkout.branch,
       commands: checkout.commands,
       worktreeCommands: isolated.commands,

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Work brief per package: `milestone.brief({ wp, worktree?, mergeDesign? })` and the `brief` field on `milestone_status({ wp })` compose design anchor, contract, commands, write scope, DoD and stop conditions into markdown ready to paste into a session. The panel has a 开工简报 button.
+
 ### Changed
 
 - CP1 no longer asks for a base ref. Each work package derives its design ref from its own GitHub blob link, then the mission branch, then `origin/main`, and the probe resolves `origin/<name>` when only the remote-tracking ref exists. The panel states the rule instead of offering an input.

@@ -129,6 +129,23 @@ The isolated variant swaps `git switch` for `git worktree add ../wt-<slug> -b <b
 
 **The plugin never runs these.** Nothing in the host spawns git; the board prints commands and the person (or the agent) runs them. Making the plugin able to mutate a checkout is a separate decision with its own blast radius.
 
+## 4.3 Work brief
+
+`milestone.brief({ wp, worktree?, mergeDesign? })` composes a markdown brief for one package — the text a session should start from:
+
+```
+# AL1-SQL-01 · issue #26
+> shekharreed/appbase#1 · open · L4 · 关键路径
+## 设计      file, section, derived base ref
+## 契约      clause/oracle/size, dependencies marked 未闭合, gates marked 未勾选
+## 开工命令  the same commands the panel shows (honours the worktree/merge toggles)
+## 写集      every write[] entry
+## 验收      DoD as checkboxes
+## 停止条件  the three stop conditions
+```
+
+It is markdown because it is pasted into a conversation, not parsed. The panel copies it; `milestone_status({ wp })` returns the same text as `brief` so an agent can hand it over without a second call.
+
 ## 5. UI
 
 Third top-level tab next to `board` and `map`:

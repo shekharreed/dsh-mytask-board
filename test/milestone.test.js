@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buildSnapshot, claimPlan, contractBlock, designAnchor, designBody, designDrift, designRefFrom, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
+  buildSnapshot, claimPlan, contractBlock, workBrief, designAnchor, designBody, designDrift, designRefFrom, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
 } from '../src/core/milestone.js'
 import { clearMilestone, emptyBoard, normalizeBoard, setMilestoneSnapshot } from '../src/core/board.js'
 
@@ -325,4 +325,36 @@ test('claimPlan: mergeDesign inserts the merge after the branch creation', () =>
   // the base itself is never merged into itself
   const same = claimPlan({ wp: 'AL1-A-01', designRef: 'origin/main' }, { mergeDesign: true })
   assert.equal(same.commands.includes('git merge --no-ff origin/main --no-edit'), false)
+})
+
+test('workBrief: composes design, contract, commands, write scope, DoD and stop conditions', () => {
+  const issues = [
+    issue(22, { wp: 'AL1-A-00a', design: 'docs/architecture/designs/AL1-SQL-SEAM.md', design_section: '"§4, §13"', clause: 'N/A', oracle: 'spec', owner_gates: ['G1', 'G3'] }),
+    issue(23, { wp: 'AL1-A-01', depends: ['AL1-A-00a'] }),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'claude/x', gates: { G1: false, G3: false }, fetchedAt: NOW }), { now: NOW })
+  const row = view.wps.find((item) => item.wp === 'AL1-A-00a')
+  const brief = workBrief({ ...row, milestone: 'o/r#1', write: ['packages/x/**', 'docs/STATUS.md'], dod: ['pnpm check', 'pnpm verify'] }, { worktree: true })
+  assert.match(brief, /^# AL1-A-00a · issue #22/)
+  assert.match(brief, /## 设计/)
+  assert.match(brief, /docs\/architecture\/designs\/AL1-SQL-SEAM\.md/)
+  assert.match(brief, /小节：§4, §13/)
+  assert.match(brief, /基线：`claude\/x`（mission-branch）/)
+  assert.match(brief, /G1（未勾选）、G3（未勾选）/)
+  assert.match(brief, /git worktree add ..\/wt-al1-a-00a/)
+  assert.match(brief, /- `packages\/x\/\*\*`/)
+  assert.match(brief, /- \[ \] `pnpm verify`/)
+  assert.match(brief, /## 停止条件/)
+  assert.match(brief, /放宽规则/)
+})
+
+test('workBrief: marks open dependencies instead of listing them as satisfied', () => {
+  const issues = [
+    issue(22, { wp: 'AL1-A-00a' }),
+    issue(23, { wp: 'AL1-A-01', depends: ['AL1-A-00a'] }),
+  ]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: NOW })
+  const brief = workBrief({ ...view.wps.find((item) => item.wp === 'AL1-A-01'), write: [], dod: [] })
+  assert.match(brief, /depends：AL1-A-00a（未闭合）/)
+  assert.match(brief, /owner gates：无/)
 })
