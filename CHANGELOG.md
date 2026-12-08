@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
 - CP1 probe in the milestone tab: read-only git against a configurable base ref reports whether each work package's design file exists, and whether its body still matches the `doc_rev` review anchor. Deduplicated per file, nothing cached, nothing written.
