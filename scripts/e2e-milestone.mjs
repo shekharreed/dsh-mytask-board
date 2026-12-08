@@ -196,6 +196,12 @@ try {
   const binding = afterBind.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`]
   check('the binding is persisted by key', binding?.sessionId === first.sessionId, JSON.stringify(binding ?? null))
 
+  // The merge decision must ask about the base, not about the design ref.
+  const atBase = await service.designMergeRefFor(project, { design: 'docs/architecture/kernel/KERNEL-CONTRACT.md', designRef: 'claude/e2e-fixture' }, 'origin/main')
+  check('no merge when the design is already at the base', atBase === undefined, String(atBase))
+  const absentAtBase = await service.designMergeRefFor(project, { design: 'docs/e2e/fixture-design.md', designRef: 'claude/e2e-fixture' }, 'origin/main')
+  check('merge when the design is absent at the base', absentAtBase === 'origin/claude/e2e-fixture', String(absentAtBase))
+
   // ---- 6. one click: worktree -> session -> worktree-aware brief
   const headBefore = git(repoPath, 'rev-parse', 'HEAD')
   const branchBefore = git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD')

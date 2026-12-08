@@ -457,10 +457,12 @@ export class TaskBoardService {
     if (target === '' || target === base) return undefined
     if (typeof issue.design !== 'string' || issue.design === '') return undefined
     try {
-      const probe = await checkDesignRefs({ cwd: project.path, groups: [{ ref: issue.designRef, designs: [issue.design] }] })
-      const group = probe.refs[issue.designRef]
-      const present = group !== undefined && typeof group.error !== 'string' && group.files?.[issue.design]?.exists === true
-      return present ? undefined : target
+      // The question is about the BASE: a design that is already there needs no
+      // merge. Asking the design ref instead always answers "present".
+      const probe = await checkDesignRefs({ cwd: project.path, groups: [{ ref: base, designs: [issue.design] }] })
+      const group = probe.refs[base]
+      const presentAtBase = group !== undefined && typeof group.error !== 'string' && group.files?.[issue.design]?.exists === true
+      return presentAtBase ? undefined : target
     } catch {
       return target
     }

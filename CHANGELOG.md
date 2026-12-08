@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The automatic design-branch merge was inverted: the probe asked whether the design exists at the design ref (always true) instead of at the base, so it always decided "no merge" and worktrees silently lacked the design. It now probes the base; the e2e covers both answers.
+
 ### Added
 
 - Stale-snapshot guard: a board synced before design-ref derivation stores the design path with no branch, so the brief fell back to `origin/main` and start skipped the merge. Rows now carry `designRefUnknown`, the tab shows a re-sync hint, and `milestone.start` reports a `design-ref-unknown` warning.
