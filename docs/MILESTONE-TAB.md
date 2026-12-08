@@ -92,7 +92,15 @@ Refreshing the cache is deliberately *not* a tool: it is a network action the us
 
 The tab can answer "is the design actually in my checkout, and is it the revision that was reviewed?" — the one thing GitHub cannot tell you.
 
-`milestone.checkDesign` takes `{ base }` (default `origin/main`) and runs **read-only git** in the workspace: `rev-parse --verify`, `rev-parse <base>:<path>`, `show <base>:<path>` and `show <anchor>:<path>`. Fixed argv, no shell, 15 s timeout, paths and refs validated (no `..`, no leading `-`). It writes nothing.
+`milestone.checkDesign` takes **no input**. Each work package's ref is derived, in order:
+
+1. the branch named in the issue's own `github.com/.../blob/<ref>/<design>` link (`issue-link`, 29/29 in AL1);
+2. the mission issue's `branch:` field (`mission-branch`);
+3. `origin/main` (`default`).
+
+A branch name from a URL is usually only a remote-tracking ref locally, so the probe resolves the requested form first and then `origin/<name>`; the merge commands target the resolved `origin/` form for the same reason.
+
+It runs **read-only git** in the workspace: `rev-parse --verify`, `rev-parse <base>:<path>`, `show <base>:<path>` and `show <anchor>:<path>`. Fixed argv, no shell, 15 s timeout, paths and refs validated (no `..`, no leading `-`). It writes nothing.
 
 Paths are deduplicated, so 29 work packages over four design documents cost a handful of git calls.
 
@@ -104,7 +112,7 @@ Paths are deduplicated, so 29 work packages over four design documents cost a ha
 | `unpinned` | no `doc_rev` anchor (plans) | 无评审锚点 |
 | `missing` | the anchor commit is not in this checkout (shallow clone) | 锚点不可达 |
 
-Results are shown per row only after the user clicks **检查设计**; nothing is cached in `board.json`, because the checkout changes independently of GitHub.
+Results are grouped by ref and shown per row only after the user clicks **检查设计**; nothing is cached in `board.json`, because the checkout changes independently of GitHub. The panel states the rule ("base derived from each issue") instead of asking for a ref — a hand-typed ref can silently answer a question nobody asked.
 
 ## 4.2 Start commands (print, never execute)
 
@@ -117,7 +125,7 @@ git switch -c wp/al1-sql-01 origin/main
 # clause: AL-SQL-16 · oracle: spec
 ```
 
-The isolated variant swaps `git switch` for `git worktree add ../wt-<slug> -b <branch> <base>` plus `cd`. The tab shows the block, a worktree checkbox and a copy button.
+The isolated variant swaps `git switch` for `git worktree add ../wt-<slug> -b <branch> <base>` plus `cd`. When a package's design is not on the base, the claim block offers **先合并设计分支**, which appends `git merge --no-ff origin/<design-ref> --no-edit` — self-contained execution without touching `main`. The tab shows the block, a worktree checkbox and a copy button.
 
 **The plugin never runs these.** Nothing in the host spawns git; the board prints commands and the person (or the agent) runs them. Making the plugin able to mutate a checkout is a separate decision with its own blast radius.
 
@@ -129,6 +137,7 @@ Third top-level tab next to `board` and `map`:
 里程碑
 ├─ 选择器：全部 N │ AL1 · 29 │ AL2 · 12 │ + 关联里程碑     ● = 已过期
 ├─ 表单（折叠）：owner/repo · 编号 · 同步 · 移除
+├─ CP1 行：检查设计（基线按 issue 自动派生，无输入框）
 ├─ 摘要（按选择显示，单个里程碑时给出完整信息）
 │   标题 · repo#n · fetchedAt · [已过期] · 设计分支
 │   工作包 / 可开工 / 阻塞 / 已关闭 / 契约不可解析

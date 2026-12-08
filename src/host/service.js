@@ -12,7 +12,7 @@ import {
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
 import { milestoneView } from '../core/milestone.js'
-import { checkDesigns } from './design.js'
+import { checkDesignRefs } from './design.js'
 import { fetchMilestone } from './milestone.js'
 
 /** @typedef {{workspaceId: string, name: string, path: string}} Project */
@@ -286,21 +286,27 @@ export class TaskBoardService {
   }
 
   /**
-   * CP1 probe: read-only git check of every linked work package's design file
-   * against a base ref. Deduplicates by path, so this is a handful of git calls.
+   * CP1 probe: read-only git check of every linked design, grouped by the ref
+   * the issue itself points at. No user input, so it cannot answer the wrong
+   * question by accident.
    * @param {Project} project
-   * @param {{base?: unknown}} [input]
    */
-  async milestoneCheckDesign(project, input = {}) {
+  async milestoneCheckDesign(project) {
     const board = await this.board(project)
-    const designs = [...new Set(board.milestones
-      .flatMap((item) => item.issues.map((issue) => issue.design))
-      .filter((path) => typeof path === 'string' && path !== ''))]
-    if (designs.length === 0) return { base: '', resolved: '', checkedAt: new Date().toISOString(), files: {} }
-    return checkDesigns({
+    const groups = new Map()
+    for (const milestone of board.milestones) {
+      for (const issue of milestone.issues) {
+        if (typeof issue.design !== 'string' || issue.design === '') continue
+        const ref = typeof issue.designRef === 'string' && issue.designRef !== '' ? issue.designRef : 'origin/main'
+        const designs = groups.get(ref) ?? new Set()
+        designs.add(issue.design)
+        groups.set(ref, designs)
+      }
+    }
+    if (groups.size === 0) return { checkedAt: new Date().toISOString(), refs: {} }
+    return checkDesignRefs({
       cwd: project.path,
-      base: typeof input.base === 'string' ? input.base : undefined,
-      designs,
+      groups: [...groups].map(([ref, designs]) => ({ ref, designs: [...designs] })),
     })
   }
 

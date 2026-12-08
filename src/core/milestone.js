@@ -119,7 +119,7 @@ export function parseMission(body) {
  * contract is kept as an explicit error entry, never silently dropped.
  * @param {{number: number, title: string, body?: string, state: string}} issue
  */
-export function parseIssue(issue) {
+export function parseIssue(issue, meta = {}) {
   const base = { number: issue.number, title: issue.title ?? '', state: issue.state ?? 'open' }
   const isWorkPackage = /^\[WP\]/.test(base.title)
   const block = contractBlock(issue.body)
@@ -130,7 +130,8 @@ export function parseIssue(issue) {
   }
   const contract = parseContract(block)
   if (contract.wp === '') return { ...base, wp: '', error: 'contract has no wp field' }
-  return { ...base, ...contract }
+  const derived = designRefFrom(issue.body, contract.design, meta.missionBranch ?? '')
+  return { ...base, ...contract, designRef: derived.ref, designRefSource: derived.source }
 }
 
 /** @param {{number: number, title: string, body?: string, state: string}[]} issues @param {{repo: string, number: number, title: string, branch: string, gates: Record<string, boolean>, fetchedAt: string}} meta */
@@ -145,7 +146,7 @@ export function buildSnapshot(issues, meta) {
     branch: meta.branch || missionFacts.branch,
     gates: Object.keys(meta.gates ?? {}).length > 0 ? meta.gates : missionFacts.gates,
     fetchedAt: meta.fetchedAt,
-    issues: issues.slice(0, MAX_ISSUES).map(parseIssue),
+    issues: issues.slice(0, MAX_ISSUES).map((issue) => parseIssue(issue, { missionBranch: meta.branch || missionFacts.branch })),
   }
 }
 
@@ -178,6 +179,8 @@ export function normalizeMilestone(value) {
       state: stringOr(item.state, 'open'),
       wp: stringOr(item.wp),
       parent: stringOr(item.parent),
+      designRef: stringOr(item.designRef),
+      designRefSource: stringOr(item.designRefSource),
       design: stringOr(item.design),
       designSection: stringOr(item.designSection),
       clause: stringOr(item.clause),
@@ -190,6 +193,38 @@ export function normalizeMilestone(value) {
       error: typeof item.error === 'string' ? item.error : '',
     })),
   }
+}
+
+/**
+ * Which ref should the design be read from?
+ *
+ * A work package is self-describing when its body links the design on github:
+ * the blob URL carries the branch. Otherwise the mission-level branch applies,
+ * and finally plain `origin/main`. Deriving this beats asking the user, because
+ * a hand-typed ref can silently answer the wrong question.
+ * @param {string} body
+ * @param {string} designPath
+ * @param {string} missionBranch
+ */
+export function designRefFrom(body, designPath, missionBranch) {
+  if (typeof body === 'string' && designPath !== '') {
+    const escaped = designPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = new RegExp(`github\\.com/[^/\\s]+/[^/\\s]+/blob/(.+?)/${escaped}`, 'i').exec(body)
+    if (match !== null) return { ref: match[1], source: 'issue-link' }
+  }
+  if (typeof missionBranch === 'string' && missionBranch !== '') return { ref: missionBranch, source: 'mission-branch' }
+  return { ref: 'origin/main', source: 'default' }
+}
+
+/**
+ * A branch name lifted from a GitHub URL is usually only a remote-tracking ref
+ * locally, so merge commands target `origin/<branch>`.
+ * @param {string} ref
+ */
+export function designMergeTarget(ref) {
+  const value = String(ref ?? '')
+  if (value === '' || value === 'origin/main' || value.startsWith('origin/')) return value
+  return `origin/${value}`
 }
 
 /** Text before the §14 review block: the part the review actually judged. */
@@ -370,6 +405,11 @@ export function milestoneView(snapshot, options = {}) {
       branch: checkout.branch,
       commands: checkout.commands,
       worktreeCommands: isolated.commands,
+      designRef: issue.designRef ?? '',
+      designRefSource: issue.designRefSource ?? '',
+      mergeCommands: designMergeTarget(issue.designRef) !== '' && designMergeTarget(issue.designRef) !== 'origin/main'
+        ? [`git merge --no-ff ${designMergeTarget(issue.designRef)} --no-edit`]
+        : [],
       parent: parentNumber(issue),
       layer: layerOf(issue.wp),
       critical: critical.has(issue.wp),
@@ -445,6 +485,10 @@ export function claimPlan(row, options = {}) {
     lines.push(`cd ../wt-${slug}`)
   } else {
     lines.push(`git switch -c ${branch} ${base}`)
+  }
+  const mergeTarget = designMergeTarget(row.designRef)
+  if (options.mergeDesign === true && mergeTarget !== '' && mergeTarget !== base) {
+    lines.push(`git merge --no-ff ${mergeTarget} --no-edit`)
   }
   if (typeof row.design === 'string' && row.design !== '') {
     lines.push(`# design: ${row.design}${row.designSection ? ` \u00b7 ${row.designSection}` : ''}`)

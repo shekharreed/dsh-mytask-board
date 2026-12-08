@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- CP1 no longer asks for a base ref. Each work package derives its design ref from its own GitHub blob link, then the mission branch, then `origin/main`, and the probe resolves `origin/<name>` when only the remote-tracking ref exists. The panel states the rule instead of offering an input.
+- Start commands gain a **merge the design branch** variant (`git merge --no-ff origin/<ref> --no-edit`) for when the design is not on the base yet.
+
 ### Fixed
 
 - The milestone tab rendered blank: the list refactor dropped the `toolbar` element while the return still referenced it, so the component threw during render. A render test with a minimal React shim now mounts the component, which `node --check` could never catch.

@@ -90,6 +90,9 @@ function view(overrides = {}) {
       depends: [],
       gates: ['G1'],
       branch: 'wp/al1-a-01',
+      designRef: 'origin/main',
+      designRefSource: 'default',
+      mergeCommands: [],
       commands: ['git fetch origin', 'git switch -c wp/al1-a-01 origin/main'],
       worktreeCommands: ['git fetch origin', 'git worktree add ../wt-al1-a-01 -b wp/al1-a-01 origin/main'],
       reasons: ['owner gates unchecked: G1'],
@@ -112,14 +115,12 @@ test('MilestoneTab renders a milestone without throwing', async () => {
     busy: false,
     error: '',
     designCheck: null,
-    designBase: 'origin/main',
     designBusy: false,
     designError: '',
     onRepo: () => {},
     onNumber: () => {},
     onSync: () => {},
     onClear: () => {},
-    onDesignBase: () => {},
     onCheckDesign: () => {},
   })
   const text = flatten(element).join(' ')
@@ -135,18 +136,18 @@ test('MilestoneTab renders the empty state and CP1 badges', async () => {
   const mod = await loadClient()
   const empty = mod.__test.MilestoneTab({
     t: T, milestones: [], repo: '', number: '', busy: false, error: '',
-    designCheck: null, designBase: 'origin/main', designBusy: false, designError: '',
+    designCheck: null, designBusy: false, designError: '',
     onRepo: () => {}, onNumber: () => {}, onSync: () => {}, onClear: () => {},
-    onDesignBase: () => {}, onCheckDesign: () => {},
+    onCheckDesign: () => {},
   })
   assert.match(flatten(empty).join(' '), /milestoneEmpty/)
 
   const withCheck = mod.__test.MilestoneTab({
     t: T, milestones: [view()], repo: 'o/r', number: '1', busy: false, error: '',
-    designCheck: { base: 'origin/main', resolved: '1b298292', checkedAt: '2026-12-08T07:00:00.000Z', files: { 'docs/architecture/designs/AL1-SQL-SEAM.md': { exists: false, rev: '', anchor: '', status: 'absent' } } },
-    designBase: 'origin/main', designBusy: false, designError: '',
+    designCheck: { checkedAt: '2026-12-08T07:00:00.000Z', refs: { 'origin/main': { resolved: '1b298292', files: { 'docs/architecture/designs/AL1-SQL-SEAM.md': { exists: false, rev: '', anchor: '', status: 'absent' } } } } },
+    designBusy: false, designError: '',
     onRepo: () => {}, onNumber: () => {}, onSync: () => {}, onClear: () => {},
-    onDesignBase: () => {}, onCheckDesign: () => {},
+    onCheckDesign: () => {},
   })
   assert.match(flatten(withCheck).join(' '), /milestoneCp1Absent/)
 })

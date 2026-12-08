@@ -50,42 +50,58 @@ async function gitOrNull(cwd, args) {
 }
 
 /**
- * Probe every distinct design path once. Deduplicated because 29 work packages
- * usually share four design documents.
- * @param {{cwd: string, base?: string, designs: string[]}} input
+ * Probe one ref: deduplicated by path, so a milestone with 29 packages over four
+ * documents costs a handful of git calls.
+ * @param {string} cwd
+ * @param {string} ref
+ * @param {string[]} designs
  */
-export async function checkDesigns(input) {
-  const base = typeof input.base === 'string' && input.base.trim() !== '' ? input.base.trim() : 'origin/main'
-  if (!safeRef(base)) throw new BoardError('invalid_input', `base must be a ref such as origin/main (got ${base})`)
-  const cwd = input.cwd
-
-  const resolved = await gitOrNull(cwd, ['rev-parse', '--verify', '-q', `${base}^{commit}`])
-  if (resolved === null) {
-    throw new BoardError('unavailable', `cannot resolve ${base} in this checkout; fetch it or pass a ref that exists`)
+async function probeRef(cwd, ref, designs) {
+  // A branch name taken from a GitHub URL is usually only a remote-tracking ref
+  // locally, so try the requested form first and then its origin/ counterpart.
+  const candidates = ref.startsWith('origin/') ? [ref, ref.slice('origin/'.length)] : [ref, `origin/${ref}`]
+  let resolved = null
+  let usedRef = ref
+  for (const candidate of candidates) {
+    const out = await gitOrNull(cwd, ['rev-parse', '--verify', '-q', `${candidate}^{commit}`])
+    if (out !== null) { resolved = out; usedRef = candidate; break }
   }
-
-  const designs = [...new Set(input.designs)].filter((path) => typeof path === 'string' && safePath(path)).sort()
+  if (resolved === null) return { resolved: '', usedRef: ref, files: {}, error: `cannot resolve ${ref} (tried ${candidates.join(', ')})` }
   const files = {}
   for (const path of designs) {
-    const atBase = await gitOrNull(cwd, ['show', `${base}:${path}`])
+    const atBase = await gitOrNull(cwd, ['show', `${usedRef}:${path}`])
     if (atBase === null) {
       files[path] = { exists: false, rev: '', anchor: '', status: 'absent' }
       continue
     }
-    const rev = (await gitOrNull(cwd, ['rev-parse', `${base}:${path}`]))?.trim() ?? ''
+    const rev = (await gitOrNull(cwd, ['rev-parse', `${usedRef}:${path}`]))?.trim() ?? ''
     const anchor = designAnchor(atBase)
     if (anchor === '') {
       files[path] = { exists: true, rev: rev.slice(0, 12), anchor: '', status: 'unpinned' }
       continue
     }
     const atAnchor = await gitOrNull(cwd, ['show', `${anchor}:${path}`])
-    files[path] = {
-      exists: true,
-      rev: rev.slice(0, 12),
-      anchor: anchor.slice(0, 12),
-      status: designDrift(atBase, atAnchor),
-    }
+    files[path] = { exists: true, rev: rev.slice(0, 12), anchor: anchor.slice(0, 12), status: designDrift(atBase, atAnchor) }
   }
+  return { resolved: resolved.trim().slice(0, 12), usedRef, files }
+}
 
-  return { base, resolved: resolved.trim().slice(0, 12), checkedAt: new Date().toISOString(), files }
+/**
+ * Probe every (ref, design) group. Each ref is independent: one unresolvable
+ * ref degrades that group, never the whole check.
+ * @param {{cwd: string, groups: {ref: string, designs: string[]}[]}} input
+ */
+export async function checkDesignRefs(input) {
+  const cwd = input.cwd
+  const refs = {}
+  for (const group of input.groups) {
+    const ref = typeof group.ref === 'string' && group.ref.trim() !== '' ? group.ref.trim() : 'origin/main'
+    if (!safeRef(ref)) {
+      refs[ref] = { resolved: '', files: {}, error: `invalid ref ${ref}` }
+      continue
+    }
+    const designs = [...new Set(group.designs)].filter((path) => typeof path === 'string' && safePath(path)).sort()
+    refs[ref] = await probeRef(cwd, ref, designs)
+  }
+  return { checkedAt: new Date().toISOString(), refs }
 }

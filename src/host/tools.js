@@ -5,7 +5,7 @@
 
 import { BoardError, countByStatus, MAX_TITLE, STATUSES, taskSummary } from '../core/board.js'
 import { milestoneView } from '../core/milestone.js'
-import { checkDesigns } from './design.js'
+import { checkDesignRefs } from './design.js'
 
 /** Local `defineTool`: convert the per-property DSL to one JSON Schema root. */
 function defineTool(options) {
@@ -128,12 +128,16 @@ function milestoneText(value) {
 
 
 /** CP1 for one design file; a checkout problem degrades to status "unavailable". */
-async function cp1Of(cwd, design, base) {
+async function cp1Of(cwd, design, ref) {
   if (typeof design !== 'string' || design === '') return { status: 'no-design' }
   try {
-    const result = await checkDesigns({ cwd, base: typeof base === 'string' && base.trim() !== '' ? base.trim() : undefined, designs: [design] })
-    const info = result.files[design] ?? { status: 'absent' }
-    return { status: info.status, base: result.base, resolved: result.resolved, rev: info.rev ?? '', anchor: info.anchor ?? '' }
+    const result = await checkDesignRefs({ cwd, groups: [{ ref: typeof ref === 'string' && ref !== '' ? ref : 'origin/main', designs: [design] }] })
+    const group = result.refs[ref] ?? result.refs[Object.keys(result.refs)[0]]
+    if (group === undefined || typeof group.error === 'string') {
+      return { status: 'unavailable', message: group?.error ?? 'design probe returned nothing' }
+    }
+    const info = group.files[design] ?? { status: 'absent' }
+    return { status: info.status, base: ref, resolved: group.resolved, rev: info.rev ?? '', anchor: info.anchor ?? '' }
   } catch (error) {
     return { status: 'unavailable', message: error instanceof BoardError ? error.message : String(error) }
   }
@@ -173,7 +177,7 @@ const MILESTONE_CP1_SCHEMA = {
 const MILESTONE_DETAIL_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['linked', 'milestone', 'wp', 'number', 'title', 'state', 'ready', 'blocking', 'contract', 'commands', 'cp1'],
+  required: ['linked', 'milestone', 'wp', 'number', 'title', 'state', 'ready', 'blocking', 'designRef', 'designRefSource', 'contract', 'commands', 'cp1'],
   properties: {
     linked: { type: 'boolean' },
     milestone: { type: 'string' },
@@ -183,6 +187,8 @@ const MILESTONE_DETAIL_SCHEMA = {
     state: { type: 'string' },
     ready: { type: 'boolean' },
     blocking: { type: 'array', items: { type: 'string' } },
+    designRef: { type: 'string' },
+    designRefSource: { type: 'string' },
     contract: MILESTONE_CONTRACT_SCHEMA,
     commands: {
       type: 'object',
@@ -204,6 +210,7 @@ function milestoneDetailText(value) {
     `WP ${value.wp} (#${value.number}, ${value.state}) in ${value.milestone} - ${value.ready ? 'READY' : 'blocked'}`,
     `  design: ${contract.design}${contract.designSection ? ` \u00b7 ${contract.designSection}` : ''}`,
     `  clause: ${contract.clause} \u00b7 oracle: ${contract.oracle}${contract.size ? ` \u00b7 size: ${contract.size}` : ''}`,
+    `  design ref: ${value.designRef || '(none)'}${value.designRefSource ? ` (${value.designRefSource})` : ''}`,
     `  depends: ${contract.depends.join(', ') || 'none'} \u00b7 owner gates: ${contract.gates.join(', ') || 'none'}`,
   ]
   if (value.blocking.length > 0) parts.push(`  blocked: ${value.blocking.join('; ')}`)
@@ -581,7 +588,6 @@ export function registerTools(ctx, service, config = {}) {
     ].join(' '),
     parameters: {
       wp: { type: 'string', description: 'Work package id such as AL1-SQL-01. Returns that package contract (design, clause, write, dod), its block reasons, start commands and CP1 status instead of the milestone summary.' },
-      base: { type: 'string', description: 'Git ref for the CP1 probe; defaults to origin/main.' },
     },
     output: outputOneOf([MILESTONE_STATUS_SCHEMA, MILESTONE_DETAIL_SCHEMA], (args, value) => [{
       type: 'text',
@@ -621,8 +627,10 @@ export function registerTools(ctx, service, config = {}) {
                 write: issue.write,
                 dod: issue.dod,
               },
+              designRef: issue.designRef ?? '',
+              designRefSource: issue.designRefSource ?? '',
               commands: { default: row?.commands ?? [], worktree: row?.worktreeCommands ?? [] },
-              cp1: await cp1Of(project.path, issue.design, args.base),
+              cp1: await cp1Of(project.path, issue.design, issue.designRef),
             }
           }
           throw new BoardError('not_found', `no work package ${wanted} in any linked milestone`)

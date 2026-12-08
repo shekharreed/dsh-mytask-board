@@ -52,7 +52,7 @@ test('milestone_status: registered with a closed input schema', () => {
   assert.ok(tool, 'tool is registered')
   assert.equal(tool.parameters.type, 'object')
   assert.equal(tool.parameters.additionalProperties, false)
-  assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ['base', 'wp'])
+  assert.deepEqual(Object.keys(tool.parameters.properties).sort(), ['wp'])
 })
 
 test('milestone_status: unlinked workspace explains how to link', async () => {
@@ -109,6 +109,8 @@ test('milestone_status({ wp }): returns the contract, blocking and start command
   assert.equal(value.wp, 'AL1-SQL-01')
   assert.equal(value.number, 26)
   assert.equal(value.milestone, 'o/r#1')
+  assert.equal(value.designRef, 'design')
+  assert.equal(value.designRefSource, 'mission-branch')
   assert.equal(value.ready, false)
   assert.equal(value.contract.clause, 'AL-SQL-16')
   assert.equal(value.contract.oracle, 'spec')

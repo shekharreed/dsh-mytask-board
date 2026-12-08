@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buildSnapshot, claimPlan, contractBlock, designAnchor, designBody, designDrift, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
+  buildSnapshot, claimPlan, contractBlock, designAnchor, designBody, designDrift, designRefFrom, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
 } from '../src/core/milestone.js'
 import { clearMilestone, emptyBoard, normalizeBoard, setMilestoneSnapshot } from '../src/core/board.js'
 
@@ -283,4 +283,46 @@ test('designAnchor / designBody / designDrift classify a reviewed design', () =>
   assert.equal(designDrift('# Plan\n', null), 'unpinned')
   // anchor commit unavailable locally
   assert.equal(designDrift(withReview, null), 'missing')
+})
+
+test('designRefFrom: issue link wins, then mission branch, then origin/main', () => {
+  const path = 'docs/architecture/designs/AL1-SQL-SEAM.md'
+  const body = `Design: [\`${path}\`](https://github.com/o/r/blob/claude/branch-45f982/${path})`
+  assert.deepEqual(designRefFrom(body, path, 'mission-branch'), { ref: 'claude/branch-45f982', source: 'issue-link' })
+  assert.deepEqual(designRefFrom('no link here', path, 'mission-branch'), { ref: 'mission-branch', source: 'mission-branch' })
+  assert.deepEqual(designRefFrom('', path, ''), { ref: 'origin/main', source: 'default' })
+  // a link for a different path must not be used
+  assert.deepEqual(designRefFrom(`https://github.com/o/r/blob/claude/x/docs/other.md`, path, 'mission-branch'), { ref: 'mission-branch', source: 'mission-branch' })
+})
+
+test('parseIssue records the derived design ref and its source', () => {
+  const path = 'docs/architecture/designs/AL1-SQL-SEAM.md'
+  const body = `${contract({ wp: 'AL1-A-01', design: path })}\n\nDesign: [x](https://github.com/o/r/blob/claude/b45/${path})`
+  const parsed = parseIssue({ number: 1, title: '[WP] AL1-A-01', state: 'open', body }, {})
+  assert.equal(parsed.designRef, 'claude/b45')
+  assert.equal(parsed.designRefSource, 'issue-link')
+})
+
+test('view: merge commands appear only when the ref is not the base', () => {
+  const path = 'docs/architecture/designs/AL1-SQL-SEAM.md'
+  const withRef = issue(26, { wp: 'AL1-SQL-01', design: path })
+  withRef.body += `\n\nDesign: [x](https://github.com/o/r/blob/claude/b45/${path})`
+  const noRef = issue(27, { wp: 'AL1-SQL-02', design: path })
+  const view = milestoneView(buildSnapshot([withRef, noRef], { repo: 'o/r', number: 1, title: 'AL1', branch: '', gates: {}, fetchedAt: NOW }), { now: NOW })
+  const byWp = new Map(view.wps.map((row) => [row.wp, row]))
+  assert.deepEqual(byWp.get('AL1-SQL-01').mergeCommands, ['git merge --no-ff origin/claude/b45 --no-edit'])
+  assert.deepEqual(byWp.get('AL1-SQL-02').mergeCommands, [])
+  assert.equal(byWp.get('AL1-SQL-02').designRefSource, 'default')
+})
+
+test('claimPlan: mergeDesign inserts the merge after the branch creation', () => {
+  const plan = claimPlan({ wp: 'AL1-SQL-01', designRef: 'claude/b45' }, { mergeDesign: true })
+  assert.deepEqual(plan.commands, [
+    'git fetch origin',
+    'git switch -c wp/al1-sql-01 origin/main',
+    'git merge --no-ff origin/claude/b45 --no-edit',
+  ])
+  // the base itself is never merged into itself
+  const same = claimPlan({ wp: 'AL1-A-01', designRef: 'origin/main' }, { mergeDesign: true })
+  assert.equal(same.commands.includes('git merge --no-ff origin/main --no-edit'), false)
 })
