@@ -71,6 +71,24 @@ Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT
 
 Refreshing the cache is deliberately *not* a tool: it is a network action the user triggers from the tab (`milestone.sync`), so an agent cannot silently re-read GitHub mid-turn.
 
+## 4.1b CP1 probe (read-only git)
+
+The tab can answer "is the design actually in my checkout, and is it the revision that was reviewed?" — the one thing GitHub cannot tell you.
+
+`milestone.checkDesign` takes `{ base }` (default `origin/main`) and runs **read-only git** in the workspace: `rev-parse --verify`, `rev-parse <base>:<path>`, `show <base>:<path>` and `show <anchor>:<path>`. Fixed argv, no shell, 15 s timeout, paths and refs validated (no `..`, no leading `-`). It writes nothing.
+
+Paths are deduplicated, so 29 work packages over four design documents cost a handful of git calls.
+
+| status | meaning | UI |
+|---|---|---|
+| `absent` | the file is not on the base ref | 设计未落地 |
+| `body` | body (before `## 14.`) differs from the reviewed revision | 设计已变更 |
+| `none` | body identical; only the review block was appended | 设计正常 |
+| `unpinned` | no `doc_rev` anchor (plans) | 无评审锚点 |
+| `missing` | the anchor commit is not in this checkout (shallow clone) | 锚点不可达 |
+
+Results are shown per row only after the user clicks **检查设计**; nothing is cached in `board.json`, because the checkout changes independently of GitHub.
+
 ## 4.2 Start commands (print, never execute)
 
 Each work package carries two command variants, both built by the pure `claimPlan`:

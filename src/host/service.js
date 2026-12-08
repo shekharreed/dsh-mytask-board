@@ -12,6 +12,7 @@ import {
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
 import { milestoneView } from '../core/milestone.js'
+import { checkDesigns } from './design.js'
 import { fetchMilestone } from './milestone.js'
 
 /** @typedef {{workspaceId: string, name: string, path: string}} Project */
@@ -282,6 +283,25 @@ export class TaskBoardService {
       return { board: next, value: next.milestones }
     })
     return { milestones: result.board.milestones.map((item) => milestoneView(item)), revision: result.board.revision }
+  }
+
+  /**
+   * CP1 probe: read-only git check of every linked work package's design file
+   * against a base ref. Deduplicates by path, so this is a handful of git calls.
+   * @param {Project} project
+   * @param {{base?: unknown}} [input]
+   */
+  async milestoneCheckDesign(project, input = {}) {
+    const board = await this.board(project)
+    const designs = [...new Set(board.milestones
+      .flatMap((item) => item.issues.map((issue) => issue.design))
+      .filter((path) => typeof path === 'string' && path !== ''))]
+    if (designs.length === 0) return { base: '', resolved: '', checkedAt: new Date().toISOString(), files: {} }
+    return checkDesigns({
+      cwd: project.path,
+      base: typeof input.base === 'string' ? input.base : undefined,
+      designs,
+    })
   }
 
   /**

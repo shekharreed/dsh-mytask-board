@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
         milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'closed',
         milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
-        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
+        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
         milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已关闭',
         milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
-        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
+        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
       },
     }
 
@@ -577,7 +577,7 @@ window.__ModuleLoader__.load({
     }
 
     function MilestoneTab(props) {
-      const { t, milestones, repo, number, busy, error, onRepo, onNumber, onSync, onClear } = props
+      const { t, milestones, repo, number, busy, error, designCheck, designBase, designBusy, designError, onRepo, onNumber, onSync, onClear, onDesignBase, onCheckDesign } = props
       const [selected, setSelected] = useState('')
       const [filter, setFilter] = useState('all')
       const [search, setSearch] = useState('')
@@ -598,6 +598,17 @@ window.__ModuleLoader__.load({
       const byKey = new Map(milestones.map((item) => [keyOf(item), item]))
       const active = selected === '' ? null : byKey.get(selected) ?? null
       const scoped = active === null ? milestones : [active]
+
+      const cp1Of = (wp) => {
+        if (designCheck === null || !wp.design) return null
+        const info = designCheck.files?.[wp.design]
+        if (info === undefined) return null
+        if (info.exists !== true) return { label: t('milestoneCp1Absent'), tone: 'error' }
+        if (info.status === 'body') return { label: t('milestoneCp1Drift'), tone: 'error' }
+        if (info.status === 'missing') return { label: t('milestoneCp1AnchorMissing'), tone: 'error' }
+        if (info.status === 'unpinned') return { label: t('milestoneCp1Unpinned'), tone: 'muted' }
+        return { label: t('milestoneCp1Ok'), tone: 'ok' }
+      }
 
       const copy = async (wp) => {
         const text = (useWorktree ? wp.worktreeCommands : wp.commands).join('\n')
@@ -689,6 +700,7 @@ window.__ModuleLoader__.load({
       const rowOf = new Map(rows.map((wp) => [`${wp.milestoneKey}:${wp.wp}`, wp]))
       const shown = rows.filter(matches)
 
+      const cp1Of_row = (wp) => cp1Of(wp)
       const cardOf = (wp) => h('div', {
         key: `${wp.milestoneKey}:${wp.wp}`,
         style: {
@@ -704,6 +716,16 @@ window.__ModuleLoader__.load({
           h('span', { style: small }, wp.state),
           wp.size ? h('span', { style: small }, wp.size) : null,
           h('span', { style: { ...small, fontFamily: mono } }, `L${wp.layer}`),
+          (() => {
+            const cp1 = cp1Of_row(wp)
+            return cp1 === null ? null : h('span', {
+              style: {
+                ...small,
+                color: cp1.tone === 'error' ? 'var(--dsw-alias-state-error-primary)'
+                  : cp1.tone === 'ok' ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-label-tertiary)',
+              },
+            }, cp1.label)
+          })(),
           wp.critical ? h('span', { style: { ...small, color: 'var(--dsw-alias-brand-primary)' } }, t('milestoneCritical')) : null,
           wp.ready ? h('span', { style: { ...small, color: 'var(--dsw-alias-brand-primary)' } }, t('milestoneReady')) : null),
         wp.title ? h('div', { style: { ...small, marginTop: '2px' } }, wp.title) : null,
@@ -720,6 +742,18 @@ window.__ModuleLoader__.load({
               (useWorktree ? wp.worktreeCommands : wp.commands).join('\n')),
             h('div', { style: { ...row, marginTop: '6px' } },
               h(ActionButton, { onClick: () => { void copy(wp) } }, copied === wp.wp ? t('milestoneCopied') : t('milestoneCopy'))))
+          : null)
+
+      const cp1Row = h('div', { style: { ...row, margin: '8px 0' } },
+        h('span', { style: small }, t('milestoneDesignBase')),
+        h('input', {
+          value: designBase, onChange: (event) => onDesignBase(event.target.value), 'aria-label': t('milestoneDesignBase'), spellCheck: false,
+          style: { ...field, flex: '0 0 150px' },
+        }),
+        h(ActionButton, { onClick: onCheckDesign, disabled: designBusy }, designBusy ? t('saving') : t('milestoneCheckDesign')),
+        designError ? h('span', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } }, designError) : null,
+        designCheck !== null && designError === ''
+          ? h('span', { style: small }, `${t('milestoneCheckedAt')} ${designCheck.checkedAt} \u00b7 ${designCheck.resolved}`)
           : null)
 
       const sections = []
@@ -766,6 +800,7 @@ window.__ModuleLoader__.load({
         formOpen || milestones.length === 0 ? form : null,
         active === null ? scoped.map(compactOf) : scoped.map(summaryOf),
         toolbar,
+        cp1Row,
         sections.length > 0 ? sections : h('div', { style: { ...card, textAlign: 'center' } }, t('milestoneEmptyFilter')))
     }
 
@@ -794,6 +829,10 @@ window.__ModuleLoader__.load({
       const [msNumber, setMsNumber] = useState('')
       const [msBusy, setMsBusy] = useState(false)
       const [msError, setMsError] = useState('')
+      const [designCheck, setDesignCheck] = useState(null)
+      const [designBase, setDesignBase] = useState('origin/main')
+      const [designBusy, setDesignBusy] = useState(false)
+      const [designError, setDesignError] = useState('')
 
       useEffect(() => {
         if (workspaces.length === 0) return
@@ -1182,10 +1221,27 @@ window.__ModuleLoader__.load({
           setMsBusy(false)
         }
       }
+      const checkDesign = async () => {
+        if (!workspaceId || designBusy) return
+        setDesignBusy(true)
+        setDesignError('')
+        try {
+          const body = await apiAction(workspaceId, 'milestone.checkDesign', { base: designBase.trim() })
+          setDesignCheck({ base: body.base, resolved: body.resolved, checkedAt: body.checkedAt, files: body.files ?? {} })
+        } catch (reason) {
+          setDesignCheck(null)
+          setDesignError(reason?.message ?? t('actionFailed'))
+        } finally {
+          setDesignBusy(false)
+        }
+      }
+
       const milestonePanel = h(MilestoneTab, {
         t, milestones, repo: msRepo, number: msNumber, busy: msBusy, error: msError,
+        designCheck, designBase, designBusy, designError,
         onRepo: setMsRepo, onNumber: setMsNumber,
         onSync: () => { void syncMilestone() }, onClear: (target) => { void clearMilestoneView(target) },
+        onDesignBase: setDesignBase, onCheckDesign: () => { void checkDesign() },
       })
 
       return h('div', { style: { position: 'relative', height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', boxSizing: 'border-box', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: 1.6 } }, header, tabBar, view === 'board' ? filters : null, view === 'board' ? board : view === 'map' ? mapPanel : milestonePanel, toastView, createView, detailView)

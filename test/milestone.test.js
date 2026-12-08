@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buildSnapshot, claimPlan, contractBlock, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
+  buildSnapshot, claimPlan, contractBlock, designAnchor, designBody, designDrift, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
 } from '../src/core/milestone.js'
 import { clearMilestone, emptyBoard, normalizeBoard, setMilestoneSnapshot } from '../src/core/board.js'
 
@@ -266,4 +266,21 @@ test('view: parents, groups, dependency layers and critical flags', () => {
   assert.equal(view.groups[0].title, '[Epic] AL1-SQL')
   assert.deepEqual(view.groups[0].wps, ['AL1-A-01', 'AL1-A-02'])
   assert.equal(view.groups[1].ready + view.groups[1].blocked, 1)
+})
+
+test('designAnchor / designBody / designDrift classify a reviewed design', () => {
+  const reviewed = '# Design\n\n## 3. Contract\n\nbody\n'
+  const withReview = `${reviewed}\n## 14. 评审记录\n\n\`\`\`json\n{"doc_rev": "docs/architecture/designs/X.md@f809241509fa38cbba5ef552b74b549bdd384bbb"}\n\`\`\`\n`
+  assert.equal(designAnchor(withReview), 'f809241509fa38cbba5ef552b74b549bdd384bbb')
+  assert.equal(designBody(withReview), reviewed)
+  // review block alone appended after the review: still the reviewed body
+  assert.equal(designDrift(withReview, reviewed), 'none')
+  // body edited after review: the anchor is still there, the body moved
+  const driftedBody = withReview.replace('body\n', 'body\n> extra line\n')
+  assert.equal(designAnchor(driftedBody), 'f809241509fa38cbba5ef552b74b549bdd384bbb')
+  assert.equal(designDrift(driftedBody, reviewed), 'body')
+  // no anchor at all (plans)
+  assert.equal(designDrift('# Plan\n', null), 'unpinned')
+  // anchor commit unavailable locally
+  assert.equal(designDrift(withReview, null), 'missing')
 })

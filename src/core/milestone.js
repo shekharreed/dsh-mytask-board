@@ -184,6 +184,34 @@ export function normalizeMilestone(value) {
   }
 }
 
+/** Text before the §14 review block: the part the review actually judged. */
+export function designBody(text) {
+  if (typeof text !== 'string') return ''
+  const cut = text.search(/\n##\s*14[.\s]/)
+  return cut < 0 ? text : text.slice(0, cut)
+}
+
+/** The `doc_rev` sha a design pins; '' when the document carries no review anchor. */
+export function designAnchor(text) {
+  const match = /"doc_rev":\s*"[^"@]+@([a-f0-9]{7,40})"/.exec(typeof text === 'string' ? text : '')
+  return match === null ? '' : match[1]
+}
+
+/**
+ * Classify a design against its review anchor.
+ * - `none`     body identical: the reviewed revision is still what is on disk
+ * - `body`     body changed after review: re-read before implementing
+ * - `unpinned` no doc_rev (plans carry no review block)
+ * - `missing`  the anchor commit is not available in this checkout (shallow clone)
+ * @param {string} textAtBase
+ * @param {string | null} textAtAnchor
+ */
+export function designDrift(textAtBase, textAtAnchor) {
+  if (designAnchor(textAtBase) === '') return 'unpinned'
+  if (typeof textAtAnchor !== 'string') return 'missing'
+  return designBody(textAtBase) === designBody(textAtAnchor) ? 'none' : 'body'
+}
+
 /** Stable identity of one linked milestone. */
 export function milestoneKey(snapshot) {
   return snapshot === null || snapshot === undefined ? '' : `${snapshot.repo}#${snapshot.number}`

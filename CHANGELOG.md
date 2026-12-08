@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- CP1 probe in the milestone tab: read-only git against a configurable base ref reports whether each work package's design file exists, and whether its body still matches the `doc_rev` review anchor. Deduplicated per file, nothing cached, nothing written.
+
 - Milestone registry: link several milestones at once (`board.json` keeps `milestones[]`, identity `repo#number`, newest first, max 8). A legacy single link migrates on read.
 - Grouping and depth: the list groups by parent issue (mission / epic) with collapsible sections, tags each row with its dependency layer (`L1`, `L2`, …), indents by it, and marks critical-path rows.
 - Milestone tab rework: milestone selector with counts and a stale dot, an **all** view that tags each row with its milestone, filters (all / ready / blocked), search, and a collapsed link form.
