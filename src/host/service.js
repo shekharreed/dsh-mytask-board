@@ -640,11 +640,9 @@ export class TaskBoardService {
         return { error: 'Session creation is unavailable in this deployment.' }
       }
       const requestedId = `session-${randomUUID()}`
-      const created = await controller.create({
-        sessionId: requestedId,
-        cwd: item.cwd ?? project.path,
-        workspaceId: project.workspaceId,
-      })
+      // The Host rejects workspaceId together with cwd; the directory is what
+      // matters here, and Workspace membership is attached explicitly below.
+      const created = await controller.create({ sessionId: requestedId, cwd: item.cwd ?? project.path })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
       await this.attachToWorkspace(project, sessionId)
       const session = this.sessions?.get?.(sessionId)

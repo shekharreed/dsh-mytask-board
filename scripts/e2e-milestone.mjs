@@ -116,7 +116,16 @@ try {
       },
       sessions: { get: (id) => (created.has(id) ? { id, header: { cwd: dirs.get(id) } } : undefined) },
       sessionController: {
-        create: async ({ sessionId, cwd }) => { created.add(sessionId); dirs.set(sessionId, cwd); return { sessionId } },
+        create: async ({ sessionId, cwd, workspaceId }) => {
+          if (workspaceId !== undefined && cwd !== undefined) {
+            const error = new Error('session.create accepts workspaceId or cwd, not both')
+            error.code = 'session/invalid-request'
+            throw error
+          }
+          created.add(sessionId)
+          dirs.set(sessionId, cwd)
+          return { sessionId }
+        },
         resolveAgent: async (id) => (created.has(id) ? { agent: { id } } : { error: { code: 'session/not-found' } }),
       },
       sessionTitle: { rename: () => {} },

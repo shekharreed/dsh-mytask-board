@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Milestone Sessions did not join their Workspace: creation passed only `cwd` and then detached the Session, so it stayed outside the Workspace until a first turn. Creation now passes `workspaceId` and attaches immediately.
+- Milestone Sessions did not join their Workspace: creation passed only `cwd` and then detached the Session, so it stayed outside the Workspace until a first turn. Creation keeps `cwd` (the Host rejects it together with `workspaceId`) and attaches the Session immediately instead of reserving it.
 - Re-clicking a package reused a Session whose directory was the checkout root even after the worktree existed. Reuse now aligns the directory through `workingDirectory.set`, and falls back to a fresh Session when the deployment cannot resolve the Agent.
 
 ### Changed
