@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Milestone tab: link a GitHub milestone (`owner/repo` + number) and read it into a cached snapshot. Shows work packages, block reasons, owner gates, critical path, write-set collisions and contract defects. Read-only: GitHub stays the single source of truth and nothing is written back.
+- `src/core/milestone.js`: dependency-free contract parsing (`wp`, `depends`, `owner_gates`, `write`, `dod`) and derived view (ready/blocked, critical path, collisions).
+- `milestone.sync` / `milestone.clear` actions; the derived view rides on `GET /api/task-board/state`.
+- `docs/MILESTONE-TAB.md`.
+
 ## [0.2.2] - 2026-12-07
 
 ### Fixed

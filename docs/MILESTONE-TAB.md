@@ -1,0 +1,90 @@
+# Milestone Tab — Design and Interaction
+
+> Goal: read one GitHub milestone into the board and answer "what can start, and why not".
+> GitHub stays the single source of truth; the board only caches a snapshot and derives a view.
+
+## 1. Product tradeoffs
+
+- **Read-only projection, not a second state store.** The board never writes issue state. Editing stays on GitHub; a local copy would repeat the "same fact in two places" failure this board exists to avoid.
+- **Optional per workspace.** The tab always exists; when unlinked it shows a repo/number form. Not linking never affects the task board.
+- **Contracts are data, not code.** An issue body is parsed; nothing in it is executed. `gh` is called with fixed argv, never through a shell.
+- **A failed sync is an error, a corrupt cache is not.** A malformed `milestone` field degrades to `null` so the board still opens; an unreachable repository surfaces as a failed action.
+- **No CP1 in the UI yet.** "Is the design present in this checkout, and does its revision match the review anchor" needs repository access. The tab reports what GitHub alone can prove (depends, owner gates, clause, write sets) and leaves the repository-side check to the agent tooling.
+
+## 2. Data model
+
+`board.json` gains an optional `milestone` field. Old files normalize to `null`; no migration.
+
+```json
+{
+  "milestone": {
+    "version": 1,
+    "repo": "shekharreed/appbase",
+    "number": 1,
+    "title": "AL1",
+    "branch": "claude/appbase-cordis-arch-review-45f982",
+    "gates": { "G1": false, "G2": false },
+    "fetchedAt": "2026-12-08T06:00:00.000Z",
+    "issues": [
+      { "number": 22, "title": "[WP] AL1-SQL-00a · …", "state": "open", "wp": "AL1-SQL-00a",
+        "design": "docs/architecture/designs/AL1-SQL-SEAM.md", "designSection": "§4, §13",
+        "clause": "N/A (gate WP)", "oracle": "spec", "depends": [], "gates": ["G1", "G3"],
+        "write": ["pnpm-workspace.yaml"], "dod": ["pnpm verify"] }
+    ]
+  }
+}
+```
+
+`milestoneSync` bumps `revision` through the same `withBoard` protocol as every other mutation, so optimistic concurrency and conflict handling are unchanged.
+
+## 3. Derivation rules
+
+All derived fields are recomputed on read; none is persisted.
+
+| Field | Rule |
+|---|---|
+| `wps` | issues whose body carries a fenced YAML block with `wp:` |
+| `other` | mission / epic / bug rows without a contract — expected, not a defect |
+| `broken` | a `[WP]` row whose contract is missing or unparsable — a defect, always surfaced |
+| block reason | `depends open: …`, `owner gates unchecked: …`, `contract has no clause` |
+| `criticalPath` | longest chain over `depends`, independent of input order |
+| `collisions` | two unrelated WPs whose non-generated `write` entries overlap; generated paths (`docs/STATUS.md`, `docs/status/**`, `capability-map.*`, `tests/traceability.json`, `pnpm-lock.yaml`, root `package.json`, `scripts/test/gates.test.mjs`, `.github/workflows/ci.yml`) are ignored |
+| `stale` | `fetchedAt` older than 15 minutes, or unparsable |
+
+Contract parsing tolerates what real issues contain: inline and indented `depends`, lowercase ids (`AL1-SQL-00a` never collapses into `AL1-SQL-00`), and trailing `# comment` annotations on `write` entries.
+
+## 4. API
+
+| Action | Payload | Result |
+|---|---|---|
+| `milestone.sync` | `{ repo, number }` | fresh derived view + new revision |
+| `milestone.clear` | `{}` | `milestone: null` |
+
+The derived view also rides on the existing `GET /api/task-board/state` response as `milestone`, so the panel needs no extra request.
+
+Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT`; `gh` missing, unauthenticated, timed out, or repository unreachable → `502 UNAVAILABLE` with the last stderr lines.
+
+## 5. UI
+
+Third top-level tab next to `board` and `map`:
+
+```
+里程碑
+├─ 表单：owner/repo · 编号 · 同步 · 取消关联
+├─ 摘要：标题 · fetchedAt · [已过期] · 设计分支
+│       工作包 / 可开工 / 阻塞 / 已关闭 / 契约不可解析
+│       Owner gates G1☐ G2☐ …
+│       关键路径：A → B → C
+│       写集冲突：X × Y
+└─ 每个 WP：id · issue 号 · 状态 · size · [可开工]
+            标题 · design + § · 阻塞原因
+```
+
+Block reasons are the primary information: when everything is blocked, the useful answer is *why*, not a colour.
+
+## 6. Non-goals
+
+- Writing to GitHub (comment, close, label) — out of scope for this tab.
+- Storing per-WP execution state — the board already has tasks for local work; duplicating WP state would create a third source of truth.
+- CP1 (design in base / review-anchor drift) — needs a checkout; keep it in the agent-side loop check.
+- Scheduling or auto-refresh — a manual sync plus the stale badge is enough at 35 items.

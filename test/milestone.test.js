@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   buildSnapshot, contractBlock, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
 } from '../src/core/milestone.js'
+import { clearMilestone, emptyBoard, normalizeBoard, setMilestoneSnapshot } from '../src/core/board.js'
 
 const NOW = '2026-12-08T06:00:00.000Z'
 
@@ -165,4 +166,20 @@ test('normalizeMilestone: corrupt cache degrades to null, junk rows are filtered
   assert.equal(normalized.issues.length, 1)
   assert.deepEqual(normalized.issues[0].depends, ['x'])
   assert.deepEqual(normalized.issues[0].write, [])
+})
+
+test('board: snapshot round-trips through normalizeBoard and bumps revision', () => {
+  const snapshot = buildSnapshot([issue(22, { wp: 'AL1-A-01' })], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: { G1: false }, fetchedAt: NOW })
+  const next = setMilestoneSnapshot(emptyBoard(), snapshot)
+  assert.equal(next.revision, 1)
+  const reloaded = normalizeBoard(JSON.parse(JSON.stringify(next)))
+  assert.equal(reloaded.milestone.repo, 'o/r')
+  assert.equal(reloaded.milestone.issues[0].wp, 'AL1-A-01')
+  const cleared = clearMilestone(reloaded)
+  assert.equal(cleared.milestone, null)
+  assert.equal(cleared.revision, 2)
+})
+
+test('board: an invalid snapshot is rejected instead of silently dropped', () => {
+  assert.throws(() => setMilestoneSnapshot(emptyBoard(), { repo: '' }), (error) => error.code === 'invalid_input')
 })
