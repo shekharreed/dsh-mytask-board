@@ -63,5 +63,10 @@
   "milestoneGates": "Owner gates",
   "milestoneBranch": "设计分支",
   "milestoneCritical": "关键路径",
-  "milestoneCollisions": "写集冲突"
+  "milestoneCollisions": "写集冲突",
+  "milestoneClaim": "准备开工",
+  "milestoneHideCommands": "收起命令",
+  "milestoneWorktreeOption": "使用独立 worktree",
+  "milestoneCopy": "复制",
+  "milestoneCopied": "已复制"
 }

@@ -91,5 +91,7 @@ test('BoardPanel renders board, capability map and milestone tabs', async () => 
   assert.match(code, /header, tabBar, view === 'board' \? filters : null, view === 'board' \? board : view === 'map' \? mapPanel : milestonePanel/)
   assert.match(code, /\['milestone', t\('milestoneTab'\)\]/)
   assert.match(code, /view === 'map' \? mapPanel : milestonePanel/)
+  assert.match(code, /t\('milestoneClaim'\)/)
+  assert.match(code, /wp\.worktreeCommands/)
   assert.match(code, /function MilestoneTab\(props\)/)
 })

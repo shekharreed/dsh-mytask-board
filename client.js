@@ -568,6 +568,18 @@ window.__ModuleLoader__.load({
 
     function MilestoneTab(props) {
       const { t, milestone, repo, number, busy, error, onRepo, onNumber, onSync, onClear } = props
+      const [openWp, setOpenWp] = useState('')
+      const [useWorktree, setUseWorktree] = useState(false)
+      const [copied, setCopied] = useState('')
+      const copy = async (wp) => {
+        const text = (useWorktree ? wp.worktreeCommands : wp.commands).join('\n')
+        try {
+          await navigator.clipboard.writeText(text)
+          setCopied(wp.wp)
+        } catch {
+          setCopied('')
+        }
+      }
       const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
       const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
       const row = { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }
@@ -624,7 +636,19 @@ window.__ModuleLoader__.load({
         wp.title ? h('div', { style: { ...small, marginTop: '2px' } }, wp.title) : null,
         wp.design ? h('div', { style: { ...small, marginTop: '2px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' } },
           `${wp.design}${wp.designSection ? ` \u00b7 ${wp.designSection}` : ''}`) : null,
-        wp.reasons.length > 0 ? h('div', { style: { ...small, marginTop: '4px' } }, wp.reasons.join(' \u00b7 ')) : null))
+        wp.reasons.length > 0 ? h('div', { style: { ...small, marginTop: '4px' } }, wp.reasons.join(' \u00b7 ')) : null,
+        h('div', { style: { ...row, marginTop: '6px' } },
+          h(ActionButton, { onClick: () => setOpenWp(openWp === wp.wp ? '' : wp.wp) }, openWp === wp.wp ? t('milestoneHideCommands') : t('milestoneClaim'))),
+        openWp === wp.wp
+          ? h('div', { style: { marginTop: '6px' } },
+            h('label', { style: { ...small, display: 'flex', gap: '6px', alignItems: 'center' } },
+              h('input', { type: 'checkbox', checked: useWorktree, onChange: (event) => setUseWorktree(event.target.checked) }),
+              t('milestoneWorktreeOption')),
+            h('pre', { style: { margin: '6px 0 0', padding: '8px 10px', borderRadius: '8px', background: 'var(--dsw-alias-bg-base)', border: '1px solid var(--dsw-alias-border-l1)', overflowX: 'auto', fontSize: '12px', lineHeight: '18px', color: 'var(--dsw-alias-label-primary)' } },
+              (useWorktree ? wp.worktreeCommands : wp.commands).join('\n')),
+            h('div', { style: { ...row, marginTop: '6px' } },
+              h(ActionButton, { onClick: () => { void copy(wp) } }, copied === wp.wp ? t('milestoneCopied') : t('milestoneCopy'))))
+          : null))
       return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } }, form, head, ...cards)
     }
 

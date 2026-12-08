@@ -63,5 +63,10 @@
   "milestoneGates": "Owner gates",
   "milestoneBranch": "Design branch",
   "milestoneCritical": "Critical path",
-  "milestoneCollisions": "Write conflicts"
+  "milestoneCollisions": "Write conflicts",
+  "milestoneClaim": "Start commands",
+  "milestoneHideCommands": "Hide commands",
+  "milestoneWorktreeOption": "Use an isolated worktree",
+  "milestoneCopy": "Copy",
+  "milestoneCopied": "Copied"
 }

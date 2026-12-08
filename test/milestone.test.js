@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buildSnapshot, contractBlock, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
+  buildSnapshot, claimPlan, contractBlock, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
 } from '../src/core/milestone.js'
 import { clearMilestone, emptyBoard, normalizeBoard, setMilestoneSnapshot } from '../src/core/board.js'
 
@@ -182,4 +182,41 @@ test('board: snapshot round-trips through normalizeBoard and bumps revision', ()
 
 test('board: an invalid snapshot is rejected instead of silently dropped', () => {
   assert.throws(() => setMilestoneSnapshot(emptyBoard(), { repo: '' }), (error) => error.code === 'invalid_input')
+})
+
+test('claimPlan: branch, base and annotations for the default checkout', () => {
+  const plan = claimPlan({ wp: 'AL1-SQL-00a', design: 'docs/architecture/designs/AL1-SQL-SEAM.md', designSection: '§4', clause: 'N/A', oracle: 'spec' })
+  assert.equal(plan.branch, 'wp/al1-sql-00a')
+  assert.equal(plan.base, 'origin/main')
+  assert.deepEqual(plan.commands, [
+    'git fetch origin',
+    'git switch -c wp/al1-sql-00a origin/main',
+    '# design: docs/architecture/designs/AL1-SQL-SEAM.md \u00b7 §4',
+    '# clause: N/A \u00b7 oracle: spec',
+  ])
+  assert.match(plan.text, /git switch -c/)
+})
+
+test('claimPlan: optional worktree variant never emits a second branch creation', () => {
+  const plan = claimPlan({ wp: 'AL1-API-05' }, { base: 'origin/release', worktree: true })
+  assert.equal(plan.branch, 'wp/al1-api-05')
+  assert.deepEqual(plan.commands, [
+    'git fetch origin',
+    'git worktree add ../wt-al1-api-05 -b wp/al1-api-05 origin/release',
+    'cd ../wt-al1-api-05',
+  ])
+})
+
+test('claimPlan: rejects an empty work package id', () => {
+  assert.throws(() => claimPlan({ wp: '' }), /requires a work package id/)
+})
+
+test('view: every row carries both claim command variants', () => {
+  const issues = [issue(26, { wp: 'AL1-SQL-01', design: 'docs/architecture/designs/AL1-SQL-SEAM.md', designSection: '§3' })]
+  const view = milestoneView(buildSnapshot(issues, { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW }), { now: NOW })
+  const row = view.wps[0]
+  assert.equal(row.branch, 'wp/al1-sql-01')
+  assert.ok(row.commands.includes('git switch -c wp/al1-sql-01 origin/main'))
+  assert.ok(row.worktreeCommands.includes('git worktree add ../wt-al1-sql-01 -b wp/al1-sql-01 origin/main'))
+  assert.ok(row.commands.some((line) => line.startsWith('# design:')))
 })

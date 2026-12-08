@@ -70,6 +70,21 @@ Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT
 
 Refreshing the cache is deliberately *not* a tool: it is a network action the user triggers from the tab (`milestone.sync`), so an agent cannot silently re-read GitHub mid-turn.
 
+## 4.2 Start commands (print, never execute)
+
+Each work package carries two command variants, both built by the pure `claimPlan`:
+
+```bash
+git fetch origin
+git switch -c wp/al1-sql-01 origin/main
+# design: docs/architecture/designs/AL1-SQL-SEAM.md · §3, §4.5, §9
+# clause: AL-SQL-16 · oracle: spec
+```
+
+The isolated variant swaps `git switch` for `git worktree add ../wt-<slug> -b <branch> <base>` plus `cd`. The tab shows the block, a worktree checkbox and a copy button.
+
+**The plugin never runs these.** Nothing in the host spawns git; the board prints commands and the person (or the agent) runs them. Making the plugin able to mutate a checkout is a separate decision with its own blast radius.
+
 ## 5. UI
 
 Third top-level tab next to `board` and `map`:

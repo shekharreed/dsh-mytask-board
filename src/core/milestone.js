@@ -270,6 +270,10 @@ export function milestoneView(snapshot, options = {}) {
     const unset = issue.gates.filter((gate) => snapshot.gates[gate] !== true)
     if (unset.length > 0) reasons.push(`owner gates unchecked: ${unset.join(', ')}`)
     if (issue.clause === '') reasons.push('contract has no clause')
+    // The client cannot import this module, so the view carries the exact
+    // commands; the client only renders and copies them.
+    const checkout = claimPlan(issue)
+    const isolated = claimPlan(issue, { worktree: true })
     return {
       number: issue.number,
       wp: issue.wp,
@@ -282,6 +286,9 @@ export function milestoneView(snapshot, options = {}) {
       size: issue.size,
       depends: issue.depends,
       gates: issue.gates,
+      branch: checkout.branch,
+      commands: checkout.commands,
+      worktreeCommands: isolated.commands,
       reasons,
       ready: reasons.length === 0 && issue.state !== 'closed',
     }
@@ -311,4 +318,36 @@ export function milestoneView(snapshot, options = {}) {
     broken: broken.map((issue) => ({ number: issue.number, title: issue.title, error: issue.error })),
     wps: rows.sort((a, b) => a.number - b.number),
   }
+}
+
+/** Branch slugs keep `AL1-SQL-00a` distinguishable but shell-safe. */
+function slugOf(wp) {
+  return String(wp ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+/**
+ * Commands a person runs to start one work package. Nothing here executes: the
+ * board only prints the exact git steps, so the plugin never mutates a checkout.
+ * @param {{wp: string, design?: string, designSection?: string, clause?: string, oracle?: string}} row
+ * @param {{base?: string, worktree?: boolean}} [options]
+ */
+export function claimPlan(row, options = {}) {
+  const slug = slugOf(row?.wp)
+  if (slug === '') throw new Error('claimPlan requires a work package id')
+  const base = typeof options.base === 'string' && options.base.trim() !== '' ? options.base.trim() : 'origin/main'
+  const branch = `wp/${slug}`
+  const lines = ['git fetch origin']
+  if (options.worktree === true) {
+    lines.push(`git worktree add ../wt-${slug} -b ${branch} ${base}`)
+    lines.push(`cd ../wt-${slug}`)
+  } else {
+    lines.push(`git switch -c ${branch} ${base}`)
+  }
+  if (typeof row.design === 'string' && row.design !== '') {
+    lines.push(`# design: ${row.design}${row.designSection ? ` \u00b7 ${row.designSection}` : ''}`)
+  }
+  if (typeof row.clause === 'string' && row.clause !== '') {
+    lines.push(`# clause: ${row.clause}${row.oracle ? ` \u00b7 oracle: ${row.oracle}` : ''}`)
+  }
+  return { branch, base, slug, commands: lines, text: lines.join('\n') }
 }
