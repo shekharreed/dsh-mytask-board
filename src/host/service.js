@@ -640,11 +640,19 @@ export class TaskBoardService {
         return { error: 'Session creation is unavailable in this deployment.' }
       }
       const requestedId = `session-${randomUUID()}`
-      // The Host rejects workspaceId together with cwd; the directory is what
-      // matters here, and Workspace membership is attached explicitly below.
-      const created = await controller.create({ sessionId: requestedId, cwd: item.cwd ?? project.path })
+      // Bind the Workspace at creation (the Host rejects workspaceId together
+      // with cwd) and move the directory afterwards; moving never changes the
+      // Session's Workspace membership, while a cwd outside a Workspace root
+      // leaves the composer without one.
+      const created = await controller.create({ sessionId: requestedId, workspaceId: project.workspaceId })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
       await this.attachToWorkspace(project, sessionId)
+      const wanted = item.cwd ?? project.path
+      if (wanted !== project.path) {
+        if (!(await this.moveSession(sessionId, wanted))) {
+          this.ctx?.logger?.warn?.(`task-board: Session ${sessionId} stays at the workspace root; could not move it to ${wanted}`)
+        }
+      }
       const session = this.sessions?.get?.(sessionId)
       if (session !== undefined) {
         try { this.sessionTitle?.rename?.(session, `${item.wp} · ${item.title.replace(/^\[WP\]\s*/, '')}`) } catch { /* display only */ }

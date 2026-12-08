@@ -123,7 +123,11 @@ try {
             throw error
           }
           created.add(sessionId)
-          dirs.set(sessionId, cwd)
+          dirs.set(sessionId, cwd ?? workspace.path)
+          if (workspaceId !== undefined) {
+            attached.add(sessionId)
+            if (!workspace.sessionIds.includes(sessionId)) workspace.sessionIds.push(sessionId)
+          }
           return { sessionId }
         },
         resolveAgent: async (id) => (created.has(id) ? { agent: { id } } : { error: { code: 'session/not-found' } }),
@@ -210,6 +214,9 @@ try {
     started.brief.includes('## 工作区') && !started.brief.includes('git worktree add'))
   check('start did not merge a design that is already on the base', started.mergeRef === '', started.mergeRef)
 
+  check('a session created for a worktree is moved into it',
+    started.sessionMoved === true && dirs.get(started.sessionId) === started.worktree.path,
+    dirs.get(started.sessionId))
   check('reuse moves a session that was created before the worktree existed',
     started.sessionReused === true && started.sessionMoved === true && dirs.get(started.sessionId) === started.worktree.path,
     `${started.sessionMoved} -> ${dirs.get(started.sessionId)}`)
