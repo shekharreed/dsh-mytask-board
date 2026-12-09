@@ -8,10 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- A **local milestone execution plan**: an agent or the user can write a complete, validated WP order once (`milestone_plan` tool / `milestone.plan` action / Milestone-tab editor). The plan is stored in `board.json` (`milestonePlans`), survives syncs while the WP set and depends remain valid, and falls back to the automatic order when a later sync makes it invalid. The tab gains 执行计划 / 按依赖自动 / 按 Epic views, dependency and unlock chips, a direct Sync action, and a plan rationale/source/time.
+- A **`milestone_sync`** agent tool: the same GitHub refresh as the Milestone tab's Sync button, exposed so an agent can close a stale cache after issues, PRs or owner gates change (the read-only `milestone_status` can then see the new state). It syncs one linked milestone, or the only linked one when repo/number are omitted, and returns the refreshed fetchedAt/ready/blocked/revision; `gh` failures surface as `unavailable`.
+- A permanent **Tasks** button in the Session header opens the board from any conversation, including Sessions with no linked task (the existing chip stays contextual). The board remembers its last tab (board / capability map / milestone) across reloads in `localStorage`; opening a specific task still forces the board tab.
 - A header chip next to the branch shows the directory the Session actually works in (`.dsh/worktrees/<slug>`), so a worktree is visible without opening the board. The `/session` route now reports `worktree`, and the chip hides itself for Sessions outside a worktree.
+
+- Completed work packages are now visually explicit: a `已完成` badge, a dimmed card and a `已完成 N` count in the compact/summary header. A closed row's primary action is `查看会话` when a Session is bound or `复制开工简报` otherwise; `▾ 更多` drops the invalid worktree/session/command entries for that row. The host rejects `milestone.start`, `milestone.claim` and a new `milestone.session` for a closed WP with `invalid_input`; `milestone.session` with a bound Session and `milestone.brief` remain available, so finished work can still be reviewed.
+
+### Changed
+
+- The milestone row order now follows `depends`: a stable layer/critical-path order for the automatic view, and the stored plan order for the plan view. A blocked row's position no longer claims to be "what to do first"; `milestone_status` returns the full WP graph and the applied order.
 
 ### Fixed
 
+- **A Session the panel opens is now always a Workspace member** (`docs/SESSION-LIFECYCLE.md`). DSH renders the composer inert — not editable, the workspace chip reading `选择工作区` — for a blank Session that belongs to no Workspace, and an inert composer can never start the first turn that would have attached it. A blank milestone Session detached until its first turn was therefore a dead end: `开工` opened a page that accepted no input and no restart repaired it. `provisionMilestoneSession` now attaches after moving into the worktree, `milestone.start` / `milestone.session` re-attach a blank binding on every open, and `reconcileMilestoneSessions` attaches blank bindings (an older build's detach is repaired on the next board load) while still detaching unbound leftovers inside the worktree root.
+- A dormant task Session still stays outside Workspace membership, so DSH's New Session cannot reuse it while it sits blank for days; the panel now calls the new `session.attach` action right before opening it, and the board's reconcile never detaches a Session it has opened (`_openSessions`) — a board reload used to freeze the composer of the conversation on screen. The New Session reuse window is therefore limited to a Session the user has just opened and not yet used, instead of one created hours earlier.
+- A Session the panel opens is never left reserved by a failed move or attach: both are returned as warnings and shown in the panel, and the Session keeps (or regains) its Workspace membership.
+- The automatic critical path is now deterministic (length, terminal issue, full id sequence) and cycle-safe; a dependency cycle no longer overflows the recursion. External dependencies are surfaced without becoming edges.
 - The automatic design-branch merge was inverted: the probe asked whether the design exists at the design ref (always true) instead of at the base, so it always decided "no merge" and worktrees silently lacked the design. It now probes the base; the e2e covers both answers.
 
 ### Added

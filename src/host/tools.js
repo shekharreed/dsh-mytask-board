@@ -29,7 +29,7 @@ function defineTool(options) {
 
 const TOOL_ERRORS = [
   'not_found', 'conflict', 'invalid_transition', 'invalid_input',
-  'no_project', 'subagent_session', 'doc_too_large', 'board_corrupt', 'internal_error',
+  'no_project', 'subagent_session', 'doc_too_large', 'board_corrupt', 'unavailable', 'internal_error',
 ]
 
 function errorSchema() {
@@ -83,8 +83,51 @@ const MILESTONE_ROW_SCHEMA = {
         type: 'object',
         additionalProperties: false,
         required: ['wp', 'number', 'reasons'],
-        properties: { wp: { type: 'string' }, number: { type: 'integer' }, reasons: { type: 'array', items: { type: 'string' } } },
+        properties: {
+          wp: { type: 'string' }, number: { type: 'integer' }, order: { type: 'integer' },
+          reasons: { type: 'array', items: { type: 'string' } },
+        },
       },
+    },
+    wps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['wp', 'number', 'title', 'state', 'layer', 'order', 'depends', 'blocks', 'openDeps', 'gatesUnchecked', 'externalDeps', 'ready', 'cycle'],
+        properties: {
+          wp: { type: 'string' }, number: { type: 'integer' }, title: { type: 'string' }, state: { type: 'string' },
+          layer: { type: 'integer' }, order: { type: 'integer' },
+          depends: { type: 'array', items: { type: 'string' } },
+          blocks: { type: 'array', items: { type: 'string' } },
+          openDeps: { type: 'array', items: { type: 'string' } },
+          gatesUnchecked: { type: 'array', items: { type: 'string' } },
+          externalDeps: { type: 'array', items: { type: 'string' } },
+          ready: { type: 'boolean' }, cycle: { type: 'boolean' },
+        },
+      },
+    },
+    orderSource: { type: 'string', enum: ['plan', 'derived'] },
+    plan: {
+      oneOf: [
+        { type: 'null' },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['status', 'source', 'updatedAt', 'note', 'issues'],
+          properties: {
+            status: { type: 'string', enum: ['applied', 'invalid'] },
+            source: { type: 'string' }, updatedAt: { type: 'string' }, note: { type: 'string' },
+            issues: {
+              type: 'array',
+              items: {
+                type: 'object', additionalProperties: true, required: ['code', 'message'],
+                properties: { code: { type: 'string' }, message: { type: 'string' }, wps: { type: 'array', items: { type: 'string' } } },
+              },
+            },
+          },
+        },
+      ],
     },
   },
 }
@@ -100,6 +143,36 @@ const MILESTONE_STATUS_SCHEMA = {
   },
 }
 
+const MILESTONE_PLAN_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['ok', 'key', 'cleared', 'orderSource', 'order', 'revision'],
+  properties: {
+    ok: { type: 'boolean' },
+    key: { type: 'string' },
+    cleared: { type: 'boolean' },
+    orderSource: { type: 'string', enum: ['plan', 'derived'] },
+    order: { type: 'array', items: { type: 'string' } },
+    revision: { type: 'integer' },
+    note: { type: 'string' },
+  },
+}
+
+const MILESTONE_SYNC_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['ok', 'key', 'fetchedAt', 'stale', 'ready', 'blocked', 'revision'],
+  properties: {
+    ok: { type: 'boolean' },
+    key: { type: 'string' },
+    fetchedAt: { type: 'string' },
+    stale: { type: 'boolean' },
+    ready: { type: 'array', items: { type: 'string' } },
+    blocked: { type: 'integer' },
+    revision: { type: 'integer' },
+  },
+}
+
 /** Render one milestone block; reasons first, because that is the answer. */
 function milestoneRowText(row) {
   const totals = row.totals
@@ -109,11 +182,22 @@ function milestoneRowText(row) {
     `  gates: ${row.gates.map((gate) => `${gate.id}${gate.checked ? 'x' : '-'}`).join(' ')}`,
   ]
   if (row.branch) parts.push(`  design branch: ${row.branch}`)
+  if (row.plan !== null && row.plan !== undefined) {
+    parts.push(`  plan: ${row.plan.status} (${row.plan.source || 'unknown'}, ${row.plan.updatedAt || '-'})${row.plan.note ? ` - ${row.plan.note}` : ''}`)
+    if (row.plan.status === 'invalid' && Array.isArray(row.plan.issues)) {
+      parts.push(`  plan issues: ${row.plan.issues.map((issue) => issue.message).join('; ')}`)
+    }
+  } else {
+    parts.push('  plan: none (derived order)')
+  }
   if (row.criticalPath.length > 0) parts.push(`  critical path (${row.criticalPath.length}): ${row.criticalPath.join(' -> ')}`)
+  if (Array.isArray(row.wps) && row.wps.length > 0) {
+    parts.push(`  execution: ${row.wps.slice(0, 8).map((item) => `#${item.order} ${item.wp}${item.ready ? ' [ready]' : ''}`).join(' -> ')}${row.wps.length > 8 ? ' -> ...' : ''}`)
+  }
   if (row.collisions.length > 0) parts.push(`  write conflicts: ${row.collisions.map((item) => `${item.a} x ${item.b}`).join(', ')}`)
   if (row.ready.length > 0) parts.push(`  ready: ${row.ready.join(', ')}`)
   if (row.blocked.length > 0) {
-    parts.push(`  blocked: ${row.blocked.slice(0, 8).map((item) => `${item.wp} (${item.reasons.join('; ')})`).join(' | ')}`)
+    parts.push(`  blocked: ${row.blocked.slice(0, 8).map((item) => `${item.order === undefined ? '' : `#${item.order} `}${item.wp} (${item.reasons.join('; ')})`).join(' | ')}`)
     if (row.blocked.length > 8) parts.push(`  ... ${row.blocked.length - 8} more blocked`)
   }
   return parts.join('\n')
@@ -290,6 +374,9 @@ function errorText(value) {
   if (typeof value.currentUpdatedAt === 'string') parts.push(`currentUpdatedAt=${value.currentUpdatedAt}`)
   if (typeof value.currentHash === 'string' && value.currentHash.length > 0) parts.push(`currentHash=${value.currentHash}`)
   if (typeof value.cwd === 'string' && value.cwd.length > 0) parts.push(`cwd=${value.cwd}`)
+  if (Array.isArray(value.issues) && value.issues.length > 0) {
+    parts.push(`issues=${value.issues.map((issue) => issue.message ?? issue.code ?? String(issue)).join('; ')}`)
+  }
   return parts.join('; ')
 }
 
@@ -584,7 +671,7 @@ export function registerTools(ctx, service, config = {}) {
     name: 'milestone_status',
     description: [
       'Read the milestone snapshot cached for this workspace and report what can start: work packages, block reasons, owner gates, critical path and write-set conflicts.',
-      'Read-only. GitHub stays the source of truth; the cache is refreshed from the board Milestone tab (owner/repo + number + Sync), not by this tool.',
+      'Read-only. GitHub stays the source of truth; refresh the cache with `milestone_sync` (or the board Milestone tab Sync button), then read this tool.',
       'Use it before asking the user "what next" or before telling them a work package can begin.',
       'Pass `wp` to get one package\'s full contract (design section, clause, write scope, DoD), block reasons, start commands and CP1 status in a single call; `base` selects the ref for the CP1 probe (default origin/main).',
     ].join(' '),
@@ -640,7 +727,7 @@ export function registerTools(ctx, service, config = {}) {
           }
           throw new BoardError('not_found', `no work package ${wanted} in any linked milestone`)
         }
-        const views = board.milestones.map((item) => milestoneView(item)).filter((item) => item !== null)
+        const views = service.milestoneViews(board)
         if (views.length === 0) {
           return {
             linked: false,
@@ -663,14 +750,138 @@ export function registerTools(ctx, service, config = {}) {
             ready: view.ready,
             criticalPath: view.criticalPath,
             collisions: view.collisions.map((item) => ({ a: item.a, b: item.b })),
+            orderSource: view.orderSource,
+            plan: view.plan === null ? null : {
+              status: view.plan.status,
+              source: view.plan.source,
+              updatedAt: view.plan.updatedAt,
+              note: view.plan.note,
+              issues: view.plan.issues,
+            },
+            wps: view.wps.map((row) => ({
+              wp: row.wp,
+              number: row.number,
+              title: row.title,
+              state: row.state,
+              layer: row.layer,
+              order: row.order,
+              depends: row.depends,
+              blocks: row.blocks,
+              openDeps: row.openDeps,
+              gatesUnchecked: row.gatesUnchecked,
+              externalDeps: row.externalDeps,
+              ready: row.ready,
+              cycle: row.cycle,
+            })),
             blocked: view.wps
               .filter((row) => row.ready !== true && row.state !== 'closed')
-              .map((row) => ({ wp: row.wp, number: row.number, reasons: row.reasons })),
+              .map((row) => ({ wp: row.wp, number: row.number, order: row.order, reasons: row.reasons })),
           })),
         }
       }, { allowSubagent: true })
     },
     presentCall: () => present('Milestone status', 'read'),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'milestone_sync',
+    description: [
+      'Refresh the local milestone snapshot from GitHub: the same operation as the board Milestone tab Sync button. It re-reads the milestone, its issues and owner gates, then writes the local cache used by `milestone_status`. GitHub stays the source of truth and is not modified.',
+      'Pass `repo` and `number` to sync one linked milestone; omit both when exactly one milestone is linked. Use it after an issue closes, a PR merges, or owner gates change, then call `milestone_status` for the refreshed readiness.',
+    ].join(' '),
+    parameters: {
+      repo: { type: 'string', description: 'Milestone repository owner/name. Provide together with number, or omit both when one milestone is linked.' },
+      number: { type: 'integer', description: 'Milestone number. Provide together with repo.' },
+    },
+    output: output(MILESTONE_SYNC_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code !== undefined
+        ? errorText(value)
+        : `Synced ${value.key}: fetchedAt=${value.fetchedAt}, stale=${value.stale}, ready=${value.ready.join(', ') || 'none'}, blocked=${value.blocked}, revision=${value.revision}. Call milestone_status for the full graph.`,
+    }]),
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        const board = await service.board(project)
+        const repo = typeof args.repo === 'string' ? args.repo.trim() : ''
+        const number = Number.isInteger(args.number) ? args.number : undefined
+        if ((repo === '') !== (number === undefined)) {
+          throw new BoardError('invalid_input', 'repo and number must be provided together')
+        }
+        let target
+        if (repo !== '' && number !== undefined) {
+          target = { repo, number }
+        } else {
+          if (board.milestones.length === 0) {
+            throw new BoardError('invalid_input', 'No milestone is linked for this workspace; link one in the Milestone tab first.')
+          }
+          if (board.milestones.length > 1) {
+            const linked = board.milestones.map((item) => `${item.repo}#${item.number}`).sort().join(', ')
+            throw new BoardError('invalid_input', `Multiple milestones are linked (${linked}); pass repo and number.`)
+          }
+          target = { repo: board.milestones[0].repo, number: board.milestones[0].number }
+        }
+        const result = await service.milestoneSync(project, target, 'ai')
+        const key = `${target.repo}#${target.number}`
+        const view = result.milestones.find((item) => item.key === key) ?? result.milestones[0]
+        return {
+          ok: true,
+          key,
+          fetchedAt: typeof view?.fetchedAt === 'string' ? view.fetchedAt : '',
+          stale: view?.stale === true,
+          ready: Array.isArray(view?.ready) ? view.ready : [],
+          blocked: typeof view?.totals?.blocked === 'number' ? view.totals.blocked : 0,
+          revision: result.revision,
+        }
+      })
+    },
+    presentCall: (args) => present('Sync milestone', 'write',
+      args.repo === undefined ? 'linked' : `${args.repo}#${args.number}`),
+  }))
+
+  ctx.tools.register(defineTool({
+    name: 'milestone_plan',
+    description: [
+      'Set or clear the local execution order for one linked milestone. The order is a complete permutation of that milestone\'s work packages: every WP exactly once, every known dependency before its dependent. The board rejects unknown/duplicate/missing WPs, dependency-order violations and dependency cycles with a readable issue list.',
+      'Read `milestone_status` first: its `wps` array carries each WP\'s depends/blocks/ready/gates, which is the graph to analyze. Call this tool once with the resulting order and a short `note`; the UI then displays that order and keeps it across syncs while the WP set and depends remain valid.',
+      'This writes only board-local planning state (`board.json`); GitHub and issue state are untouched. Use `clear: true` to return to the automatic dependency order. Omit repo/number when exactly one milestone is linked.',
+    ].join(' '),
+    parameters: {
+      repo: { type: 'string', description: 'Milestone repository owner/name. Omit when one milestone is linked.' },
+      number: { type: 'integer', description: 'Milestone number. Omit when one milestone is linked.' },
+      order: { type: 'array', items: { type: 'string' }, description: 'Complete WP order: every work package exactly once, respecting depends.' },
+      note: { type: 'string', description: 'Short rationale shown in the board next to the plan.' },
+      clear: { type: 'boolean', description: 'Remove the stored plan and return to the automatic order.' },
+    },
+    output: output(MILESTONE_PLAN_SCHEMA, (args, value) => [{
+      type: 'text',
+      text: value.code !== undefined
+        ? errorText(value)
+        : `${value.cleared ? 'Cleared' : 'Applied'} execution plan for ${value.key}: ${value.order.length} WPs, orderSource=${value.orderSource}, revision=${value.revision}${value.note ? `; note=${value.note}` : ''}`,
+    }]),
+    execute(args, exec) {
+      return runForCaller(exec, TOOL_ERRORS, async (agent) => {
+        const project = service.resolveForAgent(agent)
+        const result = await service.milestonePlan(project, {
+          repo: args.repo,
+          number: args.number,
+          order: args.order,
+          note: args.note,
+          clear: args.clear === true,
+        }, 'ai')
+        return {
+          ok: true,
+          key: result.key,
+          cleared: result.cleared === true,
+          orderSource: result.orderSource,
+          order: result.plan?.order ?? [],
+          revision: result.revision,
+          note: result.plan?.note ?? '',
+        }
+      })
+    },
+    presentCall: (args) => present(args.clear === true ? 'Clear milestone plan' : 'Set milestone plan', 'write',
+      args.repo === undefined ? undefined : `${args.repo}#${args.number}`),
   }))
 
 }

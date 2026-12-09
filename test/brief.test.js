@@ -153,11 +153,11 @@ test('openSessionWithBrief prefills a blank session with the rich brief and keep
   assert.match(draft.options.prompt, /task_doc/)
 })
 
-test('openSessionWithBrief does not inject into a non-blank session or fetch docs', async () => {
-  let fetchCalls = 0
+test('openSessionWithBrief attaches a reserved session but injects nothing into a non-blank one', async () => {
+  const calls = []
   const { ctx, opened, getDraft, fetchStub } = briefContext({
     blank: false,
-    fetch: async () => { fetchCalls += 1; return { ok: true, status: 200, json: async () => ({ ok: true, content: '' }) } },
+    fetch: async (url) => { calls.push(String(url)); return { ok: true, status: 200, json: async () => ({ ok: true, content: '' }) } },
   })
   const exported = await loadClient(fetchStub)
   const taskWithSession = { ...task, session: { id: 'session-1' } }
@@ -165,5 +165,8 @@ test('openSessionWithBrief does not inject into a non-blank session or fetch doc
   assert.equal(result, true)
   assert.deepEqual(opened, ['session-1'])
   assert.equal(getDraft(), undefined)
-  assert.equal(fetchCalls, 0)
+  // One request only: the attach that makes the Session's composer editable.
+  // A Session with turns gets no document fetch and no draft injection.
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /\/api\/task-board\/action$/)
 })

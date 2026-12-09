@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buildSnapshot, claimPlan, contractBlock, workBrief, designAnchor, designBody, designDrift, designRefFrom, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission,
+  buildSnapshot, claimPlan, contractBlock, workBrief, designAnchor, designBody, designDrift, designRefFrom, milestoneView, normalizeMilestone, parseContract, parseIssue, parseMission, validatePlan,
 } from '../src/core/milestone.js'
-import { clearMilestone, clearMilestoneSession, emptyBoard, normalizeBoard, normalizeMilestoneSessions, setMilestoneSession, setMilestoneSnapshot } from '../src/core/board.js'
+import { clearMilestone, clearMilestonePlan, clearMilestoneSession, emptyBoard, normalizeBoard, normalizeMilestonePlans, normalizeMilestoneSessions, setMilestonePlan, setMilestoneSession, setMilestoneSnapshot } from '../src/core/board.js'
 
 const NOW = '2026-12-08T06:00:00.000Z'
 
@@ -419,4 +419,145 @@ test('view: a snapshot without a derived design ref is flagged', () => {
   assert.equal(byWp.get('AL1-SQL-01').designRefUnknown, false)
   assert.equal(byWp.get('AL1-SQL-02').designRefUnknown, true)
   assert.equal(byWp.get('AL1-SQL-03').designRefUnknown, false, 'no design means nothing to derive')
+})
+
+
+function meta(overrides = {}) {
+  return { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW, ...overrides }
+}
+
+function lateDependencyIssues() {
+  return [
+    issue(22, { wp: 'AL1-A', depends: [] }),
+    issue(23, { wp: 'AL1-B', depends: ['AL1-A'] }),
+    issue(24, { wp: 'AL1-C', depends: ['AL1-B'] }),
+    issue(50, { wp: 'AL1-D', depends: ['AL1-C'] }),
+    issue(51, { wp: 'AL1-E', depends: ['AL1-C'] }),
+    issue(52, { wp: 'AL1-F', depends: ['AL1-C'] }),
+    issue(25, { wp: 'AL1-HOST', depends: ['AL1-D', 'AL1-E', 'AL1-F'] }),
+  ]
+}
+
+test('view: execution order follows depends, not issue creation order', () => {
+  const view = milestoneView(buildSnapshot(lateDependencyIssues(), meta()), { now: NOW })
+  const position = new Map(view.wps.map((row, index) => [row.wp, index]))
+  assert.deepEqual(view.wps.slice(0, 3).map((row) => row.wp), ['AL1-A', 'AL1-B', 'AL1-C'])
+  for (const dep of ['AL1-D', 'AL1-E', 'AL1-F']) assert.ok(position.get(dep) < position.get('AL1-HOST'))
+  assert.deepEqual(view.wps.map((row) => row.wp).at(-1), 'AL1-HOST', 'HOST must land after its late dependencies')
+  assert.deepEqual(view.criticalPath, ['AL1-A', 'AL1-B', 'AL1-C', 'AL1-D', 'AL1-HOST'])
+  assert.deepEqual(view.derivedOrder, view.wps.map((row) => row.wp))
+})
+
+test('view: a plan is applied, and an invalid plan falls back to derived', () => {
+  const snapshot = buildSnapshot(lateDependencyIssues(), meta())
+  const auto = milestoneView(snapshot, { now: NOW })
+  const order = auto.wps.map((row) => row.wp)
+  const planned = milestoneView(snapshot, { now: NOW, plan: { order, source: 'agent', updatedAt: NOW, note: 'ok' } })
+  assert.equal(planned.orderSource, 'plan')
+  assert.equal(planned.plan.status, 'applied')
+  assert.deepEqual(planned.wps.map((row) => row.wp), order)
+  assert.deepEqual(planned.wps.map((row) => row.order), order.map((_, index) => index + 1))
+
+  // A custom valid order: D/E/F are independent within their layer.
+  const swapped = [...order]
+  const d = swapped.indexOf('AL1-D')
+  const e = swapped.indexOf('AL1-E')
+  ;[swapped[d], swapped[e]] = [swapped[e], swapped[d]]
+  const custom = milestoneView(snapshot, { now: NOW, plan: { order: swapped, source: 'user', updatedAt: NOW } })
+  assert.equal(custom.orderSource, 'plan')
+  assert.ok(custom.wps.findIndex((row) => row.wp === 'AL1-E') < custom.wps.findIndex((row) => row.wp === 'AL1-D'))
+
+  const bad = [...order]
+  const host = bad.indexOf('AL1-HOST')
+  const late = bad.indexOf('AL1-D')
+  ;[bad[host], bad[late]] = [bad[late], bad[host]]
+  const invalid = milestoneView(snapshot, { now: NOW, plan: { order: bad, source: 'user', updatedAt: NOW } })
+  assert.equal(invalid.orderSource, 'derived')
+  assert.equal(invalid.plan.status, 'invalid')
+  assert.ok(invalid.plan.issues.some((issueItem) => issueItem.code === 'violation'))
+  assert.deepEqual(invalid.wps.map((row) => row.wp), order, 'falls back to the derived order')
+
+  // A sync that adds a WP makes the stored full order incomplete; the plan is
+  // kept for editing, but the view falls back to the derived order.
+  const extended = buildSnapshot([
+    ...lateDependencyIssues(),
+    issue(60, { wp: 'AL1-NEW', depends: ['AL1-HOST'] }),
+  ], meta())
+  const afterSync = milestoneView(extended, { now: NOW, plan: { order, source: 'agent', updatedAt: NOW } })
+  assert.equal(afterSync.orderSource, 'derived')
+  assert.equal(afterSync.plan.status, 'invalid')
+  assert.ok(afterSync.plan.issues.some((issueItem) => issueItem.code === 'missing'))
+  assert.equal(afterSync.plan.order.length, order.length, 'the stored plan is not silently rewritten')
+})
+
+test('plan validation: missing, unknown, duplicate, cycle, external', () => {
+  const snapshot = buildSnapshot(lateDependencyIssues(), meta())
+  const view = milestoneView(snapshot, { now: NOW })
+  const order = view.wps.map((row) => row.wp)
+  assert.deepEqual(validatePlan(order, view.wps), [])
+  const missing = validatePlan(order.slice(1), view.wps).map((item) => item.code)
+  assert.ok(missing.includes('missing'))
+  const unknown = validatePlan([...order, 'AL1-NOPE'], view.wps).map((item) => item.code)
+  assert.ok(unknown.includes('unknown'))
+  const duplicate = validatePlan([...order, order[0]], view.wps).map((item) => item.code)
+  assert.ok(duplicate.includes('duplicate'))
+  const hostFirst = ['AL1-HOST', ...order.filter((wp) => wp !== 'AL1-HOST')]
+  const violations = validatePlan(hostFirst, view.wps).filter((item) => item.code === 'violation')
+  assert.equal(violations.length, 3, 'D/E/F all must precede HOST')
+
+  const cyclic = milestoneView(buildSnapshot([
+    issue(1, { wp: 'AL1-X', depends: ['AL1-Y'] }),
+    issue(2, { wp: 'AL1-Y', depends: ['AL1-X'] }),
+  ], meta()), { now: NOW })
+  assert.equal(cyclic.wps.every((row) => row.cycle === true), true)
+  assert.deepEqual(cyclic.criticalPath, [])
+  assert.equal(validatePlan(['AL1-X', 'AL1-Y'], cyclic.wps)[0].code, 'cycle')
+
+  const external = milestoneView(buildSnapshot([
+    issue(1, { wp: 'AL1-A', depends: ['AL1-MISSING'] }),
+  ], meta()), { now: NOW })
+  assert.deepEqual(external.wps[0].externalDeps, ['AL1-MISSING'])
+  assert.equal(external.wps[0].ready, false)
+  assert.deepEqual(validatePlan(['AL1-A'], external.wps), [], 'external deps are not edges in this milestone')
+})
+
+test('critical path: deterministic when two chains have the same length', () => {
+  const diamond = [
+    issue(1, { wp: 'AL1-A', depends: [] }),
+    issue(2, { wp: 'AL1-B', depends: ['AL1-A'] }),
+    issue(3, { wp: 'AL1-C', depends: ['AL1-A'] }),
+    issue(4, { wp: 'AL1-D', depends: ['AL1-B', 'AL1-C'] }),
+  ]
+  const one = milestoneView(buildSnapshot(diamond, meta()), { now: NOW }).criticalPath
+  const reversed = [diamond[0], diamond[2], diamond[1], diamond[3]]
+  const two = milestoneView(buildSnapshot(reversed, meta()), { now: NOW }).criticalPath
+  assert.deepEqual(one, two)
+  assert.deepEqual(one, ['AL1-A', 'AL1-B', 'AL1-D'])
+})
+
+test('board: milestone plans persist, normalize, clear with the snapshot', () => {
+  const snapshot = buildSnapshot(lateDependencyIssues(), meta())
+  const key = `${snapshot.repo}#${snapshot.number}`
+  const board = setMilestoneSnapshot(emptyBoard(), snapshot)
+  const order = ['AL1-A', 'AL1-B', 'AL1-C', 'AL1-D', 'AL1-E', 'AL1-F', 'AL1-HOST']
+  const planned = setMilestonePlan(board, key, order, { source: 'agent', note: 'why', now: NOW })
+  assert.equal(planned.revision, board.revision + 1)
+  assert.deepEqual(planned.milestonePlans[key].order, order)
+  assert.equal(planned.milestonePlans[key].source, 'agent')
+  assert.equal(planned.milestonePlans[key].updatedAt, NOW)
+  const normalized = normalizeBoard(JSON.parse(JSON.stringify(planned)))
+  assert.deepEqual(normalized.milestonePlans[key].order, order)
+  assert.equal(normalized.milestonePlans[key].note, 'why')
+
+  const resynced = setMilestoneSnapshot(planned, snapshot)
+  assert.ok(resynced.milestonePlans[key], 'sync keeps the plan')
+
+  const cleared = clearMilestonePlan(planned, key)
+  assert.deepEqual(cleared.milestonePlans, {})
+  const removed = clearMilestone(planned, key)
+  assert.deepEqual(removed.milestonePlans, {})
+  assert.deepEqual(removed.milestones, [])
+  assert.deepEqual(normalizeMilestonePlans({ bad: null, '': { order: ['A'] }, 'o/r#1': { order: ['AL1-A'], note: 1, source: 'robot' } }), {
+    'o/r#1': { version: 1, order: ['AL1-A'], note: '', source: '', updatedAt: '' },
+  })
 })

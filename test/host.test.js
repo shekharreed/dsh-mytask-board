@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BoardStore } from '../src/host/store.js'
 import { TaskBoardService } from '../src/host/service.js'
-import { BoardError } from '../src/core/board.js'
+import { BoardError, setMilestoneSession, setMilestoneSnapshot } from '../src/core/board.js'
+import { buildSnapshot } from '../src/core/milestone.js'
 
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), 'task-board-'))
@@ -20,17 +21,24 @@ async function fixture() {
   const attached = []
   const detached = []
   const requests = []
+  const directories = new Map()
+  const moved = []
   let blank = false
+  let failMove = false
+  let failDetach = false
+  let failAttach = false
   const workspace = {
     id: 'ws-1',
     path: dir,
     title: 'test',
     sessionIds: [],
     async attachSession(id) {
+      if (failAttach) throw new Error('attach blocked')
       attached.push(id)
       if (!workspace.sessionIds.includes(id)) workspace.sessionIds.push(id)
     },
     async detachSession(id) {
+      if (failDetach) throw new Error('detach blocked')
       detached.push(id)
       workspace.sessionIds = workspace.sessionIds.filter((item) => item !== id)
     },
@@ -44,7 +52,16 @@ async function fixture() {
           resolveByPath: async () => workspace,
         }
       }
-      if (name === 'workingDirectory') return { get: () => dir }
+      if (name === 'workingDirectory') {
+        return {
+          get: (session) => directories.get(session.id) ?? dir,
+          set: async (agent, path) => {
+            if (failMove) throw new Error('move blocked')
+            directories.set(agent.id ?? 'session-1', path)
+            moved.push(path)
+          },
+        }
+      }
       if (name === 'sessions') return { get: (id) => id === 'session-1' ? session : created.get(id) }
       if (name === 'sessionQuery') {
         return {
@@ -61,6 +78,9 @@ async function fixture() {
             created.set(id, { id, seq: 0, header: { cwd: request.cwd ?? dir, delegationDepth: 0 } })
             return { sessionId: id, ...(request.agentPreset === undefined ? {} : { agentPreset: request.agentPreset }) }
           },
+          async resolveAgent(sessionId) {
+            return { agent: { id: sessionId } }
+          },
         }
       }
       if (name === 'sessionTitle') {
@@ -73,8 +93,11 @@ async function fixture() {
   const service = new TaskBoardService({ store, ctx })
   const project = service.resolveForAgent({ session })
   return {
-    dir, store, service, project, session, created, attached, detached, requests, renamed, workspace,
+    dir, store, service, project, session, created, attached, detached, requests, renamed, workspace, directories, moved,
     setBlank: (value) => { blank = value },
+    setFailMove: (value) => { failMove = value },
+    setFailDetach: (value) => { failDetach = value },
+    setFailAttach: (value) => { failAttach = value },
   }
 }
 
@@ -345,6 +368,273 @@ test('project map: link, read, unavailable file, and path guards', async () => {
     await service.clearMap(project)
     const cleared = await service.state(project)
     assert.equal(cleared.map, null)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+
+test('milestonePlan: validates, persists and clears a local execution plan', async () => {
+  const { dir, store, service, project } = await fixture()
+  try {
+    const wpIssue = (number, wp, depends = []) => ({
+      number,
+      title: `[WP] ${wp}`,
+      state: 'open',
+      body: `\`\`\`yaml\nwp: ${wp}\ndepends: [${depends.join(', ')}]\nclause: AL-A-01\noracle: spec\n\`\`\``,
+    })
+    const snapshot = buildSnapshot([
+      wpIssue(22, 'AL1-A'),
+      wpIssue(23, 'AL1-B', ['AL1-A']),
+      wpIssue(24, 'AL1-C', ['AL1-B']),
+      wpIssue(50, 'AL1-D', ['AL1-C']),
+    ], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: '2026-12-08T06:00:00.000Z' })
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => ({ board: setMilestoneSnapshot(board, snapshot) }))
+    const auto = await service.state(project)
+    assert.equal(auto.milestones.length, 1)
+    assert.equal(auto.milestones[0].orderSource, 'derived')
+    const order = auto.milestones[0].wps.map((row) => row.wp)
+
+    const applied = await service.milestonePlan(project, { repo: 'o/r', number: 1, order, note: 'AI plan' }, 'ai')
+    assert.equal(applied.plan.status, 'applied')
+    assert.equal(applied.plan.source, 'agent')
+    assert.equal(applied.orderSource, 'plan')
+    assert.deepEqual(applied.milestones[0].wps.map((row) => row.wp), order)
+    const state = await service.state(project)
+    assert.equal(state.milestones[0].plan.note, 'AI plan')
+
+    const bad = [...order]
+    const host = bad.indexOf('AL1-D')
+    const first = bad.indexOf('AL1-A')
+    ;[bad[host], bad[first]] = [bad[first], bad[host]]
+    await assert.rejects(
+      () => service.milestonePlan(project, { repo: 'o/r', number: 1, order: bad }, 'ai'),
+      (error) => error.code === 'invalid_input' && Array.isArray(error.details?.issues),
+    )
+
+    const cleared = await service.milestonePlan(project, { repo: 'o/r', number: 1, clear: true }, 'user')
+    assert.equal(cleared.plan, null)
+    assert.equal(cleared.milestones[0].orderSource, 'derived')
+    await assert.rejects(
+      () => service.milestonePlan(project, { repo: 'o/r', number: 9, order }, 'ai'),
+      (error) => error.code === 'not_found',
+    )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a new milestone Session is editable when the panel opens it', async () => {
+  const { dir, service, project, attached, detached, created, moved, workspace } = await fixture()
+  try {
+    const provisioned = await service.provisionMilestoneSession(project, {
+      wp: 'AL1-X-01',
+      title: '[WP] AL1-X-01 · demo',
+      cwd: join(dir, '.dsh', 'worktrees', 'al1-x-01'),
+    })
+    assert.equal(typeof provisioned.sessionId, 'string')
+    assert.ok(moved.includes(join(dir, '.dsh', 'worktrees', 'al1-x-01')), 'the real directory move ran')
+    assert.ok(attached.includes(provisioned.sessionId), 'the Session is attached to the Workspace')
+    assert.deepEqual(detached, [], 'a Session the panel opens is never detached')
+    assert.ok(workspace.sessionIds.includes(provisioned.sessionId))
+
+    // C1: DSH renders a blank non-member composer inert. The board must never
+    // hand the panel such a Session.
+    const editable = (session) => !(session.blank && !workspace.sessionIds.includes(session.id))
+    assert.equal(editable({ id: provisioned.sessionId, blank: true }), true)
+
+    // The first turn keeps it a normal member.
+    const session = created.get(provisioned.sessionId)
+    assert.ok(session, 'the Session exists in the controller')
+    await service.onTurnStart(session)
+    assert.ok(workspace.sessionIds.includes(provisioned.sessionId))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('reconcileMilestoneSessions repairs blank bindings and detaches only orphans', async () => {
+  const { dir, service, project, workspace, attached, detached, setBlank } = await fixture()
+  try {
+    const sessionId = 'session-1'
+    const worktreeRoot = join(dir, '.dsh', 'worktrees')
+    const headers = new Map([[sessionId, { id: sessionId, cwd: join(worktreeRoot, 'al1-x-01') }]])
+    const board = { tasks: [], milestoneSessions: { 'o/r#1:AL1-X-01': { sessionId } } }
+    await workspace.attachSession(sessionId)
+    assert.ok(workspace.sessionIds.includes(sessionId))
+    setBlank(true)
+    // An older build detached blank bindings; loading the board repairs it,
+    // because the panel is about to open that exact Session.
+    await workspace.detachSession(sessionId)
+    await service.reconcileMilestoneSessions(project, board, headers)
+    assert.ok(workspace.sessionIds.includes(sessionId), 'a blank bound milestone Session is re-attached')
+
+    setBlank(false)
+    await service.reconcileMilestoneSessions(project, board, headers)
+    assert.ok(workspace.sessionIds.includes(sessionId), 'a used bound milestone Session is attached')
+
+    const orphanId = 'session-orphan'
+    await workspace.attachSession(orphanId)
+    const orphanHeaders = new Map([[orphanId, { id: orphanId, cwd: join(worktreeRoot, 'al1-x-02') }]])
+    setBlank(true)
+    await service.reconcileMilestoneSessions(project, { tasks: [], milestoneSessions: {} }, orphanHeaders)
+    assert.equal(workspace.sessionIds.includes(orphanId), false, 'a blank orphan in a worktree is detached')
+    assert.ok(detached.includes(orphanId))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+function closedSnapshot() {
+  return buildSnapshot([
+    {
+      number: 22,
+      title: '[WP] AL1-A',
+      state: 'closed',
+      body: '```yaml\nwp: AL1-A\ndepends: []\nclause: AL-A-01\noracle: spec\n```',
+    },
+  ], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: '2026-12-08T06:00:00.000Z' })
+}
+
+test('closed work packages cannot start, claim a worktree or open a new session', async () => {
+  const { dir, store, service, project } = await fixture()
+  try {
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => ({ board: setMilestoneSnapshot(board, closedSnapshot()) }))
+    const closedError = (error) => error instanceof BoardError && error.code === 'invalid_input' && /已关闭/.test(error.message)
+    await assert.rejects(() => service.milestoneStart(project, { wp: 'AL1-A' }), closedError)
+    await assert.rejects(() => service.milestoneClaim(project, { wp: 'AL1-A' }), closedError)
+    await assert.rejects(() => service.milestoneSession(project, { wp: 'AL1-A' }), closedError)
+    const brief = await service.milestoneBrief(project, { wp: 'AL1-A' })
+    assert.equal(brief.wp, 'AL1-A')
+    assert.match(brief.markdown, /AL1-A/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a closed WP with a bound session opens that session and never creates another', async () => {
+  const { dir, store, service, project, session } = await fixture()
+  try {
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => {
+      const withSnapshot = setMilestoneSnapshot(board, closedSnapshot())
+      return { board: setMilestoneSession(withSnapshot, 'o/r#1:AL1-A', session.id) }
+    })
+    const result = await service.milestoneSession(project, { wp: 'AL1-A' })
+    assert.equal(result.sessionId, session.id)
+    assert.equal(result.reused, true)
+    assert.match(result.markdown, /AL1-A/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('provisionMilestoneSession: a failed move is reported and the Session stays editable', async () => {
+  const { dir, service, project, detached, moved, workspace, setFailMove } = await fixture()
+  try {
+    setFailMove(true)
+    const provisioned = await service.provisionMilestoneSession(project, {
+      wp: 'AL1-X-02',
+      title: '[WP] AL1-X-02 · demo',
+      cwd: join(dir, '.dsh', 'worktrees', 'al1-x-02'),
+    })
+    assert.equal(typeof provisioned.warning, 'string')
+    assert.match(provisioned.warning, /could not move/)
+    assert.equal(moved.length, 0)
+    // The panel opens this Session next: a failed move must not also cost it the
+    // Workspace membership that makes the composer editable.
+    assert.ok(workspace.sessionIds.includes(provisioned.sessionId))
+    assert.deepEqual(detached, [])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('provisionMilestoneSession: a failed attach is reported instead of a dead composer', async () => {
+  const { dir, service, project, moved, setFailAttach } = await fixture()
+  try {
+    setFailAttach(true)
+    const provisioned = await service.provisionMilestoneSession(project, {
+      wp: 'AL1-X-03',
+      title: '[WP] AL1-X-03 · demo',
+      cwd: join(dir, '.dsh', 'worktrees', 'al1-x-03'),
+    })
+    assert.equal(typeof provisioned.warning, 'string')
+    assert.match(provisioned.warning, /could not attach/)
+    assert.ok(moved.includes(join(dir, '.dsh', 'worktrees', 'al1-x-03')))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('state retries the milestone Session reconcile on every board load', async () => {
+  const { dir, service, project } = await fixture()
+  try {
+    let calls = 0
+    const original = service.reconcileMilestoneSessions
+    service.reconcileMilestoneSessions = async () => { calls += 1 }
+    await service.state(project)
+    assert.equal(calls, 1)
+    service.reconcileMilestoneSessions = original
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneStart surfaces a failed Session move in warnings', async () => {
+  const { dir, store, service, project, setFailMove } = await fixture()
+  try {
+    const snapshot = buildSnapshot([
+      {
+        number: 22,
+        title: '[WP] AL1-A',
+        state: 'open',
+        body: '```yaml\nwp: AL1-A\ndepends: []\nclause: AL-A-01\noracle: spec\n```',
+      },
+    ], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: '2026-12-08T06:00:00.000Z' })
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => ({ board: setMilestoneSnapshot(board, snapshot) }))
+    await mkdir(join(dir, '.dsh', 'worktrees', 'al1-a'), { recursive: true })
+    setFailMove(true)
+    const result = await service.milestoneStart(project, { wp: 'AL1-A', worktree: false })
+    assert.ok(result.warnings.some((item) => /could not move/.test(item)), 'the move failure is visible to the panel')
+    assert.equal(result.worktree.exists, true)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('session.attach makes a reserved task Session editable before it is opened', async () => {
+  const { dir, service, project, workspace } = await fixture()
+  try {
+    const created = await service.create(project, { title: 'attach on open' }, 'ai', undefined, { createSession: true })
+    const sessionId = created.session.sessionId
+    assert.equal(workspace.sessionIds.includes(sessionId), false, 'a dormant task Session starts outside the Workspace')
+
+    const first = await service.attachTaskSession(project, created.task.id)
+    assert.equal(first.sessionId, sessionId)
+    assert.equal(first.attached, true)
+    assert.ok(workspace.sessionIds.includes(sessionId), 'the panel attaches it before opening it')
+
+    // Opening the same task again is a no-op, not a failure.
+    const second = await service.attachTaskSession(project, created.task.id)
+    assert.equal(second.attached, true)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a task Session the panel opened survives the next board load', async () => {
+  const { dir, service, project, workspace, setBlank } = await fixture()
+  try {
+    const created = await service.create(project, { title: 'opened task' }, 'ai', undefined, { createSession: true })
+    const sessionId = created.session.sessionId
+    setBlank(true) // opened by the panel, still empty
+    await service.attachTaskSession(project, created.task.id)
+    assert.ok(workspace.sessionIds.includes(sessionId))
+
+    // The board reload runs the task reconcile. It must not detach a Session
+    // that may be on screen: that would freeze its composer mid-typing.
+    await service.state(project)
+    assert.ok(workspace.sessionIds.includes(sessionId), 'the Session on screen stays editable')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

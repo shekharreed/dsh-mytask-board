@@ -405,26 +405,134 @@ export function workBrief(row, options = {}) {
   return lines.join('\n')
 }
 
-/** Longest chain of `depends` edges; independent of order in the snapshot. */
-function criticalPathOf(wps) {
-  const byWp = new Map(wps.map((wp) => [wp.wp, wp]))
+/** Dedupe a string array while preserving its first-seen order. */
+function unique(values) {
+  return [...new Set(values)]
+}
+
+/**
+ * Kahn over known edges. A node left unprocessed is in a dependency cycle or
+ * depends on one; both make a total order impossible.
+ * @param {{wp: string, depends: string[]}[]} wps
+ * @param {Map<string, {wp: string, depends: string[]}>} byWp
+ */
+function cycleSetOf(wps, byWp) {
+  const indegree = new Map(wps.map((wp) => [wp.wp, 0]))
+  const dependents = new Map(wps.map((wp) => [wp.wp, []]))
+  for (const wp of wps) {
+    for (const dep of unique(wp.depends ?? [])) {
+      if (!byWp.has(dep)) continue
+      indegree.set(wp.wp, (indegree.get(wp.wp) ?? 0) + 1)
+      dependents.get(dep).push(wp.wp)
+    }
+  }
+  const queue = wps.filter((wp) => (indegree.get(wp.wp) ?? 0) === 0).map((wp) => wp.wp)
+  const processed = new Set()
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const id = queue[cursor]
+    processed.add(id)
+    for (const next of dependents.get(id) ?? []) {
+      const remaining = (indegree.get(next) ?? 0) - 1
+      indegree.set(next, remaining)
+      if (remaining === 0) queue.push(next)
+    }
+  }
+  return new Set(wps.map((wp) => wp.wp).filter((id) => !processed.has(id)))
+}
+
+/** Stable longest-chain comparison: length, terminal issue, full id sequence. */
+function chainBetter(a, b) {
+  if (a.length !== b.length) return b.length - a.length
+  const aLast = a.length === 0 ? 0 : a[a.length - 1].number
+  const bLast = b.length === 0 ? 0 : b[b.length - 1].number
+  if (aLast !== bLast) return aLast - bLast
+  return a.map((row) => row.wp).join('\u0000').localeCompare(b.map((row) => row.wp).join('\u0000'))
+}
+
+/**
+ * Longest chain over known `depends` edges. Deterministic regardless of the
+ * order issues appear in; cycle nodes never enter the chain.
+ * @param {{wp: string, depends: string[], number: number}[]} wps
+ * @param {Map<string, any>} byWp
+ * @param {Set<string>} cycleSet
+ */
+function criticalPathOf(wps, byWp, cycleSet) {
+  const eligible = wps.filter((wp) => !cycleSet.has(wp.wp))
   const memo = new Map()
   const longest = (id) => {
     if (memo.has(id)) return memo.get(id)
-    const deps = (byWp.get(id)?.depends ?? []).filter((dep) => byWp.has(dep))
-    const best = deps.map(longest).sort((x, y) => y.length - x.length)[0] ?? []
-    const chain = [...best, id]
-    memo.set(id, chain)
-    return chain
+    const deps = unique(byWp.get(id)?.depends ?? [])
+      .filter((dep) => byWp.has(dep) && !cycleSet.has(dep))
+    const self = byWp.get(id)
+    const candidates = deps.map((dep) => [...longest(dep), self])
+    const best = candidates.sort(chainBetter)[0] ?? [self]
+    memo.set(id, best)
+    return best
   }
-  return wps.map((wp) => longest(wp.wp)).sort((x, y) => y.length - x.length)[0] ?? []
+  return eligible.map((wp) => longest(wp.wp)).sort(chainBetter)[0] ?? []
+}
+
+/**
+ * Validate a stored execution plan against one milestone view's rows.
+ * The plan is a full permutation; every known dependency must precede its
+ * dependent; a cycle makes any total order impossible. External dependencies
+ * are not edges here (they are not in this milestone).
+ * @param {unknown} order
+ * @param {{wp: string, depends: string[], cycle: boolean}[]} rows
+ * @returns {{code: string, message: string, wps?: string[]}[]}
+ */
+export function validatePlan(order, rows) {
+  if (!Array.isArray(order) || order.length === 0) {
+    return [{ code: 'empty', message: 'plan order is required' }]
+  }
+  const issues = []
+  const known = new Set(rows.map((row) => row.wp))
+  const cycles = rows.filter((row) => row.cycle === true).map((row) => row.wp)
+  if (cycles.length > 0) {
+    issues.push({ code: 'cycle', message: `depends contain a cycle: ${cycles.join(', ')}`, wps: cycles })
+  }
+  const seen = new Set()
+  for (const id of order) {
+    if (typeof id !== 'string' || id === '') {
+      issues.push({ code: 'invalid', message: 'plan order must contain only WP ids' })
+      continue
+    }
+    if (!known.has(id)) {
+      issues.push({ code: 'unknown', message: `unknown work package ${id}`, wps: [id] })
+      continue
+    }
+    if (seen.has(id)) issues.push({ code: 'duplicate', message: `duplicate work package ${id}`, wps: [id] })
+    seen.add(id)
+  }
+  const missing = [...known].filter((id) => !seen.has(id))
+  if (missing.length > 0) {
+    issues.push({ code: 'missing', message: `plan misses ${missing.join(', ')}`, wps: missing })
+  }
+  const index = new Map()
+  order.forEach((id, position) => {
+    if (typeof id === 'string' && !index.has(id)) index.set(id, position)
+  })
+  for (const row of rows) {
+    for (const dep of row.depends ?? []) {
+      if (!known.has(dep)) continue
+      const from = index.get(dep)
+      const to = index.get(row.wp)
+      if (from === undefined || to === undefined) continue
+      if (from > to) {
+        issues.push({ code: 'violation', message: `${dep} must precede ${row.wp}`, wps: [dep, row.wp] })
+      }
+    }
+  }
+  return issues
 }
 
 /**
  * Derive the board view. `issues` may include mission/epic rows; only rows with
- * a work-package id take part in the graph.
+ * a work-package id take part in the graph. `options.plan` is the stored local
+ * execution plan: when valid it is the display order; when invalid the derived
+ * order is used and the issues are reported.
  * @param {ReturnType<typeof normalizeMilestone>} snapshot
- * @param {{now?: string}} [options]
+ * @param {{now?: string, plan?: {order?: unknown, source?: string, updatedAt?: string, note?: string} | null}} [options]
  */
 export function milestoneView(snapshot, options = {}) {
   if (snapshot === null) return null
@@ -435,16 +543,32 @@ export function milestoneView(snapshot, options = {}) {
   const closed = new Set(wps.filter((issue) => issue.state === 'closed').map((issue) => issue.wp))
 
   const byWp = new Map(wps.map((issue) => [issue.wp, issue]))
-  // Dependency depth: 1 for a leaf, +1 per level. Independent of input order.
+  const cycleSet = cycleSetOf(wps, byWp)
+  const criticalRows = criticalPathOf(wps, byWp, cycleSet)
+  const critical = new Set(criticalRows.map((row) => row.wp))
+  const pathRank = new Map(criticalRows.map((row, index) => [row.wp, index]))
+
+  const blocks = new Map(wps.map((issue) => [issue.wp, []]))
+  for (const issue of wps) {
+    for (const dep of unique(issue.depends ?? [])) {
+      if (byWp.has(dep)) blocks.get(dep).push(issue)
+    }
+  }
+  for (const [id, dependents] of blocks) {
+    blocks.set(id, dependents.sort((a, b) => a.number - b.number).map((issue) => issue.wp))
+  }
+
+  // Dependency depth: 1 for a leaf, +1 per level. Cycle nodes are not layered.
   const layerMemo = new Map()
   const layerOf = (id) => {
+    if (cycleSet.has(id)) return 0
     if (layerMemo.has(id)) return layerMemo.get(id)
-    const deps = (byWp.get(id)?.depends ?? []).filter((dep) => byWp.has(dep))
+    const deps = unique(byWp.get(id)?.depends ?? [])
+      .filter((dep) => byWp.has(dep) && !cycleSet.has(dep))
     const value = deps.length === 0 ? 1 : 1 + Math.max(...deps.map(layerOf))
     layerMemo.set(id, value)
     return value
   }
-  const critical = new Set(criticalPathOf(wps))
   const parentTitle = new Map(snapshot.issues.map((item) => [item.number, item.title]))
   const parentNumber = (issue) => {
     const match = /^#?(\d+)$/.exec(String(issue.parent ?? '').trim())
@@ -452,12 +576,16 @@ export function milestoneView(snapshot, options = {}) {
   }
 
   const rows = wps.map((issue) => {
+    const depends = unique(issue.depends ?? [])
+    const openDeps = depends.filter((dep) => !closed.has(dep))
+    const externalDeps = depends.filter((dep) => !byWp.has(dep))
     const reasons = []
-    const openDeps = issue.depends.filter((dep) => !closed.has(dep))
     if (openDeps.length > 0) reasons.push(`depends open: ${openDeps.join(', ')}`)
-    const unset = issue.gates.filter((gate) => snapshot.gates[gate] !== true)
-    if (unset.length > 0) reasons.push(`owner gates unchecked: ${unset.join(', ')}`)
+    const gatesUnchecked = issue.gates.filter((gate) => snapshot.gates[gate] !== true)
+    if (gatesUnchecked.length > 0) reasons.push(`owner gates unchecked: ${gatesUnchecked.join(', ')}`)
     if (issue.clause === '') reasons.push('contract has no clause')
+    const cycle = cycleSet.has(issue.wp)
+    if (cycle) reasons.push('dependency cycle')
     // The client cannot import this module, so the view carries the exact
     // commands; the client only renders and copies them.
     const checkout = claimPlan(issue)
@@ -472,10 +600,13 @@ export function milestoneView(snapshot, options = {}) {
       clause: issue.clause,
       oracle: issue.oracle,
       size: issue.size,
-      depends: issue.depends,
+      depends,
       openDeps,
+      externalDeps,
+      blocks: blocks.get(issue.wp) ?? [],
+      cycle,
       gates: issue.gates,
-      gatesUnchecked: issue.gates.filter((gate) => snapshot.gates[gate] !== true),
+      gatesUnchecked,
       branch: checkout.branch,
       commands: checkout.commands,
       worktreeCommands: isolated.commands,
@@ -488,15 +619,45 @@ export function milestoneView(snapshot, options = {}) {
         ? [`git merge --no-ff ${designMergeTarget(issue.designRef)} --no-edit`]
         : [],
       parent: parentNumber(issue),
-      layer: layerOf(issue.wp),
+      layer: cycle ? 0 : layerOf(issue.wp),
       critical: critical.has(issue.wp),
       reasons,
       ready: reasons.length === 0 && issue.state !== 'closed',
     }
   })
 
+  const autoRows = [...rows].sort((a, b) => {
+    if (a.cycle !== b.cycle) return a.cycle ? 1 : -1
+    return a.layer - b.layer
+      || (pathRank.get(a.wp) ?? Number.MAX_SAFE_INTEGER) - (pathRank.get(b.wp) ?? Number.MAX_SAFE_INTEGER)
+      || b.blocks.length - a.blocks.length
+      || a.number - b.number
+  })
+
+  const storedPlan = options.plan ?? null
+  const planIssues = storedPlan === null ? [] : validatePlan(storedPlan.order, autoRows)
+  const applied = storedPlan !== null && planIssues.length === 0
+  let orderedRows = autoRows
+  if (applied) {
+    const index = new Map()
+    for (const [position, id] of (storedPlan.order ?? []).entries()) {
+      if (typeof id === 'string' && !index.has(id)) index.set(id, position)
+    }
+    orderedRows = [...autoRows].sort((a, b) => (index.get(a.wp) ?? Number.MAX_SAFE_INTEGER) - (index.get(b.wp) ?? Number.MAX_SAFE_INTEGER))
+  }
+  orderedRows.forEach((row, position) => { row.order = position + 1 })
+
+  const plan = storedPlan === null ? null : {
+    source: typeof storedPlan.source === 'string' ? storedPlan.source : '',
+    updatedAt: typeof storedPlan.updatedAt === 'string' ? storedPlan.updatedAt : '',
+    note: typeof storedPlan.note === 'string' ? storedPlan.note : '',
+    status: applied ? 'applied' : 'invalid',
+    order: Array.isArray(storedPlan.order) ? [...storedPlan.order] : [],
+    issues: planIssues,
+  }
+
   const groupBy = new Map()
-  for (const row of rows) {
+  for (const row of orderedRows) {
     const group = groupBy.get(row.parent) ?? {
       parent: row.parent,
       title: parentTitle.get(row.parent) ?? (row.parent === 0 ? '' : `#${row.parent}`),
@@ -524,19 +685,22 @@ export function milestoneView(snapshot, options = {}) {
     gates: Object.entries(snapshot.gates).map(([id, checked]) => ({ id, checked: checked === true })),
     totals: {
       issues: snapshot.issues.length,
-      wps: rows.length,
-      ready: rows.filter((row) => row.ready).length,
-      blocked: rows.filter((row) => !row.ready && row.state !== 'closed').length,
-      closed: rows.filter((row) => row.state === 'closed').length,
+      wps: orderedRows.length,
+      ready: orderedRows.filter((row) => row.ready).length,
+      blocked: orderedRows.filter((row) => !row.ready && row.state !== 'closed').length,
+      closed: orderedRows.filter((row) => row.state === 'closed').length,
       other: others,
       broken: broken.length,
     },
-    ready: rows.filter((row) => row.ready).map((row) => row.wp),
-    criticalPath: [...criticalPathOf(wps)],
+    ready: orderedRows.filter((row) => row.ready).map((row) => row.wp),
+    criticalPath: criticalRows.map((row) => row.wp),
+    derivedOrder: autoRows.map((row) => row.wp),
     groups,
     collisions: collisionsOf(wps),
     broken: broken.map((issue) => ({ number: issue.number, title: issue.title, error: issue.error })),
-    wps: rows.sort((a, b) => a.number - b.number),
+    orderSource: applied ? 'plan' : 'derived',
+    plan,
+    wps: orderedRows,
   }
 }
 

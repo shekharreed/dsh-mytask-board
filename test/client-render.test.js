@@ -27,7 +27,7 @@ function flatten(node, out = []) {
   return out
 }
 
-async function loadClient() {
+async function loadClient(storage = null) {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...(props ?? {}), children: children.flat(Infinity) } }),
@@ -41,7 +41,7 @@ async function loadClient() {
   const sandbox = {
     window: {
       __ModuleLoader__: { load: (spec) => { captured = spec } },
-      localStorage: { getItem: () => null, setItem: () => {} },
+      localStorage: storage ?? { getItem: () => null, setItem: () => {} },
       addEventListener: () => {},
       removeEventListener: () => {},
       location: { origin: 'http://127.0.0.1:3080' },
@@ -226,4 +226,142 @@ test('row: a bound session switches the primary action to Continue', async () =>
   assert.match(text, /milestoneSessionBound/)
   assert.match(text, /milestoneContinue/)
   assert.equal(text.includes('milestoneStart '), false)
+})
+
+test('row: a closed WP with a bound session shows Done + View session, not Continue', async () => {
+  const mod = await loadClient()
+  const closed = row({ state: 'closed', worktree: { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: true } })
+  closed.totals = { ...closed.totals, closed: 1 }
+  const text = flatten(mod.__test.MilestoneTab(props({
+    milestones: [closed],
+    showDone: true,
+    milestoneSessions: { 'o/r#1:AL1-A-01': { sessionId: 'session-1', createdAt: '2026-12-08T00:00:00.000Z' } },
+  }))).join(' ')
+  assert.match(text, /milestoneClosed/)
+  assert.match(text, /milestoneClosed 1/)
+  assert.match(text, /milestoneViewSession/)
+  assert.equal(text.includes('milestoneContinue'), false)
+  assert.equal(text.includes('milestoneStart '), false)
+  assert.equal(text.includes('milestoneMenuClaim'), false)
+  assert.equal(text.includes('milestoneMenuCommands'), false)
+})
+
+test('row: a closed WP without a session offers the brief, never Start', async () => {
+  const mod = await loadClient()
+  const closed = row({ state: 'closed' })
+  const text = flatten(mod.__test.MilestoneTab(props({ milestones: [closed], showDone: true }))).join(' ')
+  assert.match(text, /milestoneMenuBrief/)
+  assert.equal(text.includes('milestoneStart '), false)
+  assert.equal(text.includes('milestoneContinue'), false)
+  assert.equal(text.includes('milestoneViewSession'), false)
+  assert.equal(text.includes('milestoneMenuClaim'), false)
+  assert.equal(text.includes('milestoneMenuCommands'), false)
+})
+
+function memoryStorage(initial = {}) {
+  const data = new Map(Object.entries(initial))
+  return {
+    getItem(key) { return data.has(key) ? data.get(key) : null },
+    setItem(key, value) { data.set(key, value) },
+  }
+}
+
+test('view memory: restores only a known tab', async () => {
+  const stored = await loadClient(memoryStorage({ 'dsh.task-board.view': 'milestone' }))
+  assert.equal(stored.__test.readStoredView(), 'milestone')
+
+  const missing = await loadClient(memoryStorage())
+  assert.equal(missing.__test.readStoredView(), 'board')
+
+  const unknown = await loadClient(memoryStorage({ 'dsh.task-board.view': 'settings' }))
+  assert.equal(unknown.__test.readStoredView(), 'board')
+})
+
+test('view memory: writes known tabs and degrades when storage is blocked', async () => {
+  const storage = memoryStorage()
+  const mod = await loadClient(storage)
+  mod.__test.rememberView('map')
+  assert.equal(storage.getItem('dsh.task-board.view'), 'map')
+  mod.__test.rememberView('bogus')
+  assert.equal(storage.getItem('dsh.task-board.view'), 'map')
+
+  const blocked = await loadClient({
+    getItem() { throw new Error('denied') },
+    setItem() { throw new Error('denied') },
+  })
+  assert.equal(blocked.__test.readStoredView(), 'board')
+  assert.doesNotThrow(() => blocked.__test.rememberView('milestone'))
+})
+
+test('board panel restores and remembers its tab, and a task jump forces the board tab', async () => {
+  const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  assert.match(code, /useState\(\(\) => navigation\.pending !== null \? 'board' : readStoredView\(\)\)/)
+  assert.match(code, /useEffect\(\(\) => \{ rememberView\(view\) \}, \[view\]\)/)
+  assert.match(code, /const fn = \(id, ws\) => \{ setView\('board'\);/)
+})
+
+
+test('MilestoneTab: an applied plan is flat, shows source/note and dependency chips', async () => {
+  const mod = await loadClient()
+  const base = view()
+  const planned = view({
+    plan: { status: 'applied', source: 'agent', updatedAt: '2026-12-09T00:00:00.000Z', note: 'AI rationale', order: ['AL1-A-01'], issues: [] },
+    orderSource: 'plan',
+    derivedOrder: ['AL1-A-01'],
+    wps: [{
+      ...base.wps[0], order: 1, blocks: [], externalDeps: [], cycle: false,
+      openDeps: [], gatesUnchecked: ['G1'], ready: false,
+    }],
+  })
+  const element = mod.__test.MilestoneTab(props({ milestones: [planned] }))
+  const text = flatten(element).join(' ')
+  assert.match(text, /milestonePlanTitle/)
+  assert.match(text, /milestonePlanAi/)
+  assert.match(text, /AI rationale/)
+  assert.match(text, /milestoneEditOrder/)
+  assert.match(text, /milestoneDepends/)
+  assert.match(text, /milestoneUnlocks/)
+  assert.match(text, /#1 AL1-A-01/)
+  assert.match(text, /milestonePlanView/)
+  assert.match(text, /milestoneAutoView/)
+  assert.match(text, /milestoneEpicView/)
+})
+
+test('MilestoneTab: an invalid plan shows the issues and falls back to the auto body', async () => {
+  const mod = await loadClient()
+  const base = view()
+  const invalid = view({
+    plan: {
+      status: 'invalid', source: 'user', updatedAt: '2026-12-09T00:00:00.000Z', note: '',
+      order: ['AL1-A-01'], issues: [{ code: 'violation', message: 'AL1-A-01 must precede AL1-A-02' }],
+    },
+    orderSource: 'derived',
+    derivedOrder: ['AL1-A-01'],
+    wps: [{
+      ...base.wps[0], order: 1, blocks: [], externalDeps: [], cycle: false,
+      openDeps: [], gatesUnchecked: ['G1'], ready: false,
+    }],
+  })
+  const element = mod.__test.MilestoneTab(props({ milestones: [invalid] }))
+  const text = flatten(element).join(' ')
+  assert.match(text, /milestonePlanInvalid/)
+  assert.match(text, /AL1-A-01 must precede AL1-A-02/)
+  assert.match(text, /milestoneRestoreAuto/)
+  assert.match(text, /milestoneAutoTitle/)
+})
+
+
+test('MilestoneTab: a remembered auto mode does not hide an applied plan', async () => {
+  const mod = await loadClient({ getItem: () => 'auto', setItem: () => {} })
+  const base = view()
+  const planned = view({
+    plan: { status: 'applied', source: 'agent', updatedAt: '2026-12-09T00:00:00.000Z', note: 'plan wins', order: ['AL1-A-01'], issues: [] },
+    orderSource: 'plan',
+    derivedOrder: ['AL1-A-01'],
+    wps: [{ ...base.wps[0], order: 1, blocks: [], externalDeps: [], cycle: false, openDeps: [], gatesUnchecked: ['G1'], ready: false }],
+  })
+  const text = flatten(mod.__test.MilestoneTab(props({ milestones: [planned] }))).join(' ')
+  assert.match(text, /milestonePlanTitle/)
+  assert.match(text, /plan wins/)
+  assert.match(text, /#1 AL1-A-01/)
 })

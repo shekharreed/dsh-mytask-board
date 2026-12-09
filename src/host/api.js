@@ -237,6 +237,8 @@ export function registerApi(ctx, service) {
             return service.milestoneBrief(project, payload)
           case 'milestone.clear':
             return service.milestoneClear(project, payload, 'user', expectedRevision)
+          case 'milestone.plan':
+            return service.milestonePlan(project, payload, 'user', expectedRevision)
           case 'doc.write':
           case 'doc.append':
             return service.writeDoc(project, payload.id, {
@@ -247,6 +249,8 @@ export function registerApi(ctx, service) {
               expectedRevision,
               actor: 'user',
             })
+          case 'session.attach':
+            return service.attachTaskSession(project, payload.id)
           case 'session.provision':
             return service.provisionForTask(project, payload.id, {
               start: payload.start === true,

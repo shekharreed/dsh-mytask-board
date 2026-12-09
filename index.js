@@ -30,9 +30,9 @@ export function apply(ctx, config = {}) {
   registerTools(ctx, service, resolved)
   registerApi(ctx, service)
 
-  // A task Session joins its Workspace only once it actually starts a turn.
-  // Until then it stays out of the Workspace registry, because the DSH
-  // "New Session" action reuses any blank Session already attached there.
+  // A task or milestone Session joins its Workspace only once it actually
+  // starts a turn. Until then it stays out of the Workspace registry, because
+  // the DSH "New Session" action reuses any blank Session attached there.
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'turn/start') return
     void service.onTurnStart(session)

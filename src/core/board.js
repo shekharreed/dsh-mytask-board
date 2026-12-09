@@ -7,7 +7,7 @@
 
 import { createHash } from 'node:crypto'
 import { resolve, sep } from 'node:path'
-import { MAX_MILESTONES, milestoneKey, normalizeMilestone, normalizeMilestones } from './milestone.js'
+import { MAX_ISSUES, MAX_MILESTONES, milestoneKey, normalizeMilestone, normalizeMilestones } from './milestone.js'
 
 export const BOARD_VERSION = 1
 export const STATUSES = ['todo', 'in_progress', 'blocked', 'review', 'done', 'abandoned']
@@ -147,6 +147,7 @@ export function emptyBoard(project = {}) {
     map: null,
     milestones: [],
     milestoneSessions: {},
+    milestonePlans: {},
   }
 }
 
@@ -235,6 +236,74 @@ export function clearMilestoneSession(board, key) {
   return { ...board, revision: board.revision + 1, milestoneSessions: next }
 }
 
+export const MAX_PLAN_NOTE = 2000
+
+/**
+ * Local execution plan for one milestone: the total WP order an agent or the
+ * user decided on. This is a board-local decision, never issue state; syncs
+ * keep it and the view validates it against the current snapshot.
+ * @param {unknown} value
+ */
+export function normalizeMilestonePlans(value) {
+  if (value === null || typeof value !== 'object') return {}
+  const out = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof key !== 'string' || key === '') continue
+    if (entry === null || typeof entry !== 'object') continue
+    const order = Array.isArray(entry.order)
+      ? entry.order.filter((id) => typeof id === 'string' && id !== '').slice(0, MAX_ISSUES)
+      : []
+    if (order.length === 0) continue
+    out[key] = {
+      version: 1,
+      order,
+      note: typeof entry.note === 'string' ? entry.note.slice(0, MAX_PLAN_NOTE) : '',
+      source: entry.source === 'user' || entry.source === 'agent' ? entry.source : '',
+      updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : '',
+    }
+    if (Object.keys(out).length >= MAX_MILESTONES) break
+  }
+  return out
+}
+
+/**
+ * Store one validated plan. The service validates the order against the
+ * snapshot first; this helper only enforces the stored shape.
+ * @param {ReturnType<typeof emptyBoard>} board
+ * @param {string} key
+ * @param {string[]} order
+ * @param {{source?: 'agent'|'user', note?: string, now?: string}} [options]
+ */
+export function setMilestonePlan(board, key, order, options = {}) {
+  if (typeof key !== 'string' || key === '') throw new BoardError('invalid_input', 'milestone key is required')
+  if (!Array.isArray(order) || order.length === 0) throw new BoardError('invalid_input', 'plan order is required')
+  const normalized = order.map((id) => typeof id === 'string' ? id.trim() : '')
+  if (normalized.some((id) => id === '')) throw new BoardError('invalid_input', 'plan order must contain only WP ids')
+  return {
+    ...board,
+    revision: board.revision + 1,
+    milestonePlans: {
+      ...(board.milestonePlans ?? {}),
+      [key]: {
+        version: 1,
+        order: normalized.slice(0, MAX_ISSUES),
+        note: typeof options.note === 'string' ? options.note.trim().slice(0, MAX_PLAN_NOTE) : '',
+        source: options.source === 'user' ? 'user' : 'agent',
+        updatedAt: options.now ?? new Date().toISOString(),
+      },
+    },
+  }
+}
+
+/** @param {ReturnType<typeof emptyBoard>} board @param {string} key */
+export function clearMilestonePlan(board, key) {
+  const plans = board.milestonePlans ?? {}
+  if (plans[key] === undefined) return board
+  const next = { ...plans }
+  delete next[key]
+  return { ...board, revision: board.revision + 1, milestonePlans: next }
+}
+
 /**
  * Upsert one milestone snapshot into the registry. GitHub is the source of
  * truth, so this only replaces a cache; every derived field is recomputed on read.
@@ -255,10 +324,17 @@ export function setMilestoneSnapshot(board, snapshot) {
  * @param {string} [key]
  */
 export function clearMilestone(board, key) {
-  if (board.milestones.length === 0) return board
-  const next = key === undefined ? [] : board.milestones.filter((item) => milestoneKey(item) !== key)
-  if (next.length === board.milestones.length) return board
-  return { ...board, revision: board.revision + 1, milestones: next }
+  const nextMilestones = key === undefined ? [] : board.milestones.filter((item) => milestoneKey(item) !== key)
+  const nextPlans = { ...(board.milestonePlans ?? {}) }
+  if (key === undefined) {
+    for (const planKey of Object.keys(nextPlans)) delete nextPlans[planKey]
+  } else {
+    delete nextPlans[key]
+  }
+  const changed = nextMilestones.length !== board.milestones.length
+    || Object.keys(nextPlans).length !== Object.keys(board.milestonePlans ?? {}).length
+  if (!changed) return board
+  return { ...board, revision: board.revision + 1, milestones: nextMilestones, milestonePlans: nextPlans }
 }
 
 /** @param {unknown} value @param {string} [label] */
@@ -402,6 +478,7 @@ export function normalizeBoard(raw, project = {}) {
     map: normalizeProjectMap(raw.map),
     milestones: normalizeMilestones(raw.milestones ?? raw.milestone ?? null),
     milestoneSessions: normalizeMilestoneSessions(raw.milestoneSessions),
+    milestonePlans: normalizeMilestonePlans(raw.milestonePlans),
   }
 }
 

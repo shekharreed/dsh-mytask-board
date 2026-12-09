@@ -191,7 +191,8 @@ try {
   check('the brief travels with the session', typeof first.markdown === 'string' && first.markdown.includes('E2E-A-01'))
   const second = await service.milestoneSession(project, { wp: 'E2E-A-01' })
   check('re-clicking reuses the live session', second.sessionId === first.sessionId && second.reused === true)
-  check('the session joins the workspace immediately', attached.has(first.sessionId))
+  check('the session is a Workspace member before the panel opens it',
+    workspace.sessionIds.includes(first.sessionId), first.sessionId)
   const afterBind = await service.state(project)
   const binding = afterBind.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`]
   check('the binding is persisted by key', binding?.sessionId === first.sessionId, JSON.stringify(binding ?? null))
@@ -219,6 +220,9 @@ try {
   check('the brief carries a workspace section instead of commands',
     started.brief.includes('## 工作区') && !started.brief.includes('git worktree add'))
   check('start did not merge a design that is already on the base', started.mergeRef === '', started.mergeRef)
+  // The panel opens this Session immediately: a non-member blank Session renders
+  // an inert composer, so start must leave it attached.
+  check('start leaves the Session a Workspace member', workspace.sessionIds.includes(started.sessionId), started.sessionId)
 
   check('a session created for a worktree is moved into it',
     started.sessionMoved === true && dirs.get(started.sessionId) === started.worktree.path,

@@ -53,3 +53,57 @@ test('GET /api/task-board/map returns an HTML error page for a missing map', asy
   assert.match(body, /项目能力地图不可用/)
   assert.match(body, /no map linked/)
 })
+
+test('POST /api/task-board/action dispatches milestone.plan', async () => {
+  const calls = []
+  const routes = harness({
+    resolveById: () => project,
+    milestonePlan: async (targetProject, payload, actor, revision) => {
+      calls.push({ targetProject, payload, actor, revision })
+      return { key: 'o/r#1', cleared: false, orderSource: 'plan', plan: { order: payload.order }, revision: 9 }
+    },
+  })
+  const route = routes.get('/api/task-board/action')
+  assert.ok(route)
+  const response = await route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      workspaceId: 'ws-1',
+      action: 'milestone.plan',
+      payload: { repo: 'o/r', number: 1, order: ['AL1-A'] },
+      expectedRevision: 4,
+    }),
+  }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.ok, true)
+  assert.equal(body.key, 'o/r#1')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].actor, 'user')
+  assert.equal(calls[0].revision, 4)
+  assert.deepEqual(calls[0].payload.order, ['AL1-A'])
+})
+
+test('POST /api/task-board/action dispatches session.attach', async () => {
+  const calls = []
+  const routes = harness({
+    resolveById: () => project,
+    attachTaskSession: async (targetProject, id) => {
+      calls.push({ targetProject, id })
+      return { sessionId: 'session-1', attached: true }
+    },
+  })
+  const route = routes.get('/api/task-board/action')
+  const response = await route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: 'ws-1', action: 'session.attach', payload: { id: 'T-0001' } }),
+  }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.ok, true)
+  assert.equal(body.attached, true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].id, 'T-0001')
+})

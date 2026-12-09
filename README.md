@@ -8,11 +8,12 @@ A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags,
 
 - **Workspace-scoped storage** — everything lives in `<workspace>/.dsh/tasks/`; `board.json` is the single index and documents are plain Markdown.
 - **Five agent tools** — `task_list`, `task_view`, `task_create`, `task_update`, `task_doc`.
-- **Dedicated execution Session** — `task_create` provisions a new Session in the same Workspace by default and records the calling Session as `origin`; `session: current` links the current conversation instead. A reserved Session stays outside Workspace membership until its first turn, so DSH's **New Session** action never reuses it as a fresh conversation.
+- **Dedicated execution Session** — `task_create` provisions a new Session in the same Workspace by default and records the calling Session as `origin`; `session: current` links the current conversation instead. A dormant Session stays outside Workspace membership so DSH's **New Session** action never reuses it, and the panel attaches it (`session.attach`) right before opening it: DSH renders the composer inert for a blank Session that belongs to no Workspace ([`docs/SESSION-LIFECYCLE.md`](docs/SESSION-LIFECYCLE.md)).
 - **Explicit lifecycle** — the agent may advance a task up to `review`; only the user can approve `done`; `blocked` requires a reason; `in_progress` requires a linked Session.
 - **Capture from documents** — background and plan are parsed from fixed Markdown headings, so the model cannot self-report completeness.
 - **Safe concurrent writes** — atomic writes with `fsync` before rename, a cross-process file lock, a monotonic `revision`, and per-document SHA-256 etags.
-- **Web GUI** — status columns, search / tag / sort filters, a detail drawer with document autosave, a session chip, and a post-turn row whose actions follow the task status.
+- **Web GUI** — status columns, search / tag / sort filters, a detail drawer with document autosave, a permanent header entry to the panel, a remembered tab (board / capability map / milestone), a session chip, and a post-turn row whose actions follow the task status.
+- **Milestone execution plan** — link a GitHub milestone, read its work packages and `depends`, and let an agent write a complete local execution order once (`milestone_plan`). The Milestone tab shows 执行计划 / 按依赖自动 / 按 Epic views, dependency and unlock chips, a deterministic critical-path fallback, and a textarea plan editor; `board.json` stores the plan, while GitHub stays the source for issue state. The `milestone_sync` tool runs the same GitHub refresh as the tab's Sync, so an agent can close a stale cache without a UI click.
 - **Optional capability map** — link a project-relative HTML file and view it in a sandboxed tab.
 
 ## Requirements

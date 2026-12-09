@@ -8,11 +8,11 @@ import { existsSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import {
-  BoardError, bindSession, captureReport, clearMilestone, clearProjectMap, countByStatus, createTask, docTemplate,
-  getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
+  BoardError, bindSession, captureReport, clearMilestone, clearMilestonePlan, clearProjectMap, countByStatus, createTask, docTemplate,
+  getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, MAX_PLAN_NOTE, setMilestonePlan, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
-import { designMergeTarget, milestoneView, workBrief, workPackageSlug } from '../core/milestone.js'
+import { designMergeTarget, milestoneKey, milestoneView, validatePlan, workBrief, workPackageSlug } from '../core/milestone.js'
 import { claimPlan } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
 import { createWorktree } from './worktree.js'
@@ -89,6 +89,8 @@ export class TaskBoardService {
     // DSH reuses any blank Session already attached to a Workspace as the
     // target of "New Session"; a reserved task Session must not be eligible.
     this._reservedSessions = new Set()
+    /** Sessions the panel has opened: never detached while they may be on screen. */
+    this._openSessions = new Set()
     this._repairing = undefined
     this._sessionHeaders = undefined
   }
@@ -177,6 +179,17 @@ export class TaskBoardService {
   }
 
   /**
+   * Derived milestone views with the stored local execution plan applied.
+   * @param {ReturnType<typeof import('../core/board.js').emptyBoard>} board
+   */
+  milestoneViews(board) {
+    const plans = board.milestonePlans ?? {}
+    return board.milestones
+      .map((item) => milestoneView(item, { plan: plans[milestoneKey(item)] ?? null }))
+      .filter((view) => view !== null)
+  }
+
+  /**
    * @param {Project} project
    * @param {ReturnType<typeof import('../core/board.js').emptyBoard>} board
    */
@@ -188,9 +201,7 @@ export class TaskBoardService {
       tags: board.tags,
       counts: countByStatus(board),
       map: await this.mapView(project, board.map),
-      milestones: board.milestones
-        .map((item) => milestoneView(item))
-        .filter((view) => view !== null)
+      milestones: this.milestoneViews(board)
         .map((view) => ({
           ...view,
           wps: view.wps.map((row) => ({ ...row, worktree: this.safeWorktreeState(project, row.wp) })),
@@ -204,6 +215,7 @@ export class TaskBoardService {
   async state(project) {
     const board = await this.board(project)
     try { await this.reconcileTaskSessions(project, board) } catch { /* best effort */ }
+    try { await this.reconcileMilestoneSessions(project, board) } catch { /* best effort */ }
     return this.projected(project, board)
   }
 
@@ -310,7 +322,7 @@ export class TaskBoardService {
       const next = setMilestoneSnapshot(board, snapshot)
       return { board: next, value: next.milestones }
     })
-    return { milestones: result.board.milestones.map((item) => milestoneView(item)), revision: result.board.revision }
+    return { milestones: this.milestoneViews(result.board), revision: result.board.revision }
   }
 
   /**
@@ -346,30 +358,6 @@ export class TaskBoardService {
    * @param {{wp?: unknown, worktree?: unknown, mergeDesign?: unknown, base?: unknown}} input
    */
   /**
-   * Attach a provisioned Session to its Workspace immediately. Milestone
-   * Sessions are opened deliberately from the panel, so they must not wait for
-   * a first turn the way a reserved task Session does.
-   * @param {Project} project
-   * @param {string} sessionId
-   */
-  async attachToWorkspace(project, sessionId) {
-    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
-    if (workspace === undefined || typeof workspace.attachSession !== 'function') return false
-    if (workspace.sessionIds?.includes?.(sessionId)) {
-      this._reservedSessions.delete(sessionId)
-      return true
-    }
-    try {
-      await workspace.attachSession(sessionId)
-      this._reservedSessions.delete(sessionId)
-      return true
-    } catch (error) {
-      this.ctx?.logger?.warn?.(`task-board: could not attach Milestone Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
-      return false
-    }
-  }
-
-  /**
    * The committed directory of a Session, falling back to its header.
    * @param {string} sessionId
    */
@@ -403,6 +391,27 @@ export class TaskBoardService {
       this.ctx?.logger?.warn?.(`task-board: could not move Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
       return false
     }
+  }
+
+  /**
+   * Current working directory of a Session from the live handle, the persisted
+   * workingDirectory projection, or the session header. Used to find blank
+   * milestone Sessions still sitting in a worktree after a restart.
+   * @param {string} sessionId
+   * @param {any} [header]
+   * @returns {string | undefined}
+   */
+  sessionCwdFor(sessionId, header) {
+    const direct = this.sessionDirectory(sessionId)
+    if (typeof direct === 'string' && direct !== '') return direct
+    if (header !== undefined && this.projectionCache !== undefined) {
+      try {
+        const block = this.projectionCache.cachedSnapshot?.(header, ['workingDirectory'])
+        const directory = block?.values?.workingDirectory
+        if (typeof directory === 'string' && directory !== '') return directory
+      } catch { /* fall through to the header */ }
+    }
+    return typeof header?.cwd === 'string' && header.cwd !== '' ? header.cwd : undefined
   }
 
   /**
@@ -506,6 +515,9 @@ export class TaskBoardService {
   async milestoneClaim(project, input = {}) {
     const board = await this.board(project)
     const { issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    if (issue.state === 'closed') {
+      throw new BoardError('invalid_input', '该工作包已关闭，不能创建工作区；请查看已绑定会话或重新打开 issue。')
+    }
     const slug = workPackageSlug(issue.wp)
     const branch = `wp/${slug}`
     const base = typeof input.base === 'string' && input.base !== '' ? input.base : 'origin/main'
@@ -534,6 +546,9 @@ export class TaskBoardService {
   async milestoneStart(project, input = {}) {
     const board = await this.board(project)
     const { snapshot, issue, row } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    if (issue.state === 'closed') {
+      throw new BoardError('invalid_input', '该工作包已关闭，不能开工；请查看已绑定会话或重新打开 issue。')
+    }
     const slug = workPackageSlug(issue.wp)
     const branch = `wp/${slug}`
     const base = typeof input.base === 'string' && input.base !== '' ? input.base : 'origin/main'
@@ -579,9 +594,14 @@ export class TaskBoardService {
       }
     }
     const sessionReused = sessionId !== undefined
+    if (sessionReused) {
+      const member = await this.ensureMilestoneMember(project, sessionId)
+      if (member.member !== true) warnings.push('session: could not attach the reused Session to the Workspace; the composer stays locked until the next open')
+    }
     if (sessionId === undefined) {
       const created = await this.provisionMilestoneSession(project, { wp: issue.wp, title: issue.title, cwd: sessionCwd })
       if (typeof created.error === 'string') throw new BoardError('unavailable', created.error)
+      if (typeof created.warning === 'string' && created.warning !== '') warnings.push(created.warning)
       sessionId = created.sessionId
       await this.store.withBoard(project.path, this.meta(project), undefined, async (current) => {
         const next = setMilestoneSession(current, key, sessionId)
@@ -648,10 +668,28 @@ export class TaskBoardService {
     })
     const cwd = worktree.exists === true ? worktree.path : project.path
     const bound = board.milestoneSessions[key]?.sessionId
+    const memberWarning = (member) => member.member === true
+      ? ''
+      : 'session: could not attach the Session to its Workspace; the composer stays locked until the next open'
+    if (issue.state === 'closed') {
+      if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
+        // Reviewing a finished package: open the existing Session in place and
+        // never create a new one or claim a worktree for a closed issue.
+        const warning = memberWarning(await this.ensureMilestoneMember(project, bound))
+        return { sessionId: bound, markdown, reused: true, sessionCwd: cwd, ...(warning === '' ? {} : { warning }) }
+      }
+      throw new BoardError('invalid_input', '该工作包已关闭且没有已绑定的会话；请查看简报，或重新打开 issue。')
+    }
     if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
       const current = this.sessionDirectory(bound)
-      if (current === cwd) return { sessionId: bound, markdown, reused: true, sessionCwd: cwd }
-      if (await this.moveSession(bound, cwd)) return { sessionId: bound, markdown, reused: true, sessionMoved: true, sessionCwd: cwd }
+      if (current === cwd) {
+        const warning = memberWarning(await this.ensureMilestoneMember(project, bound))
+        return { sessionId: bound, markdown, reused: true, sessionCwd: cwd, ...(warning === '' ? {} : { warning }) }
+      }
+      if (await this.moveSession(bound, cwd)) {
+        const warning = memberWarning(await this.ensureMilestoneMember(project, bound))
+        return { sessionId: bound, markdown, reused: true, sessionMoved: true, sessionCwd: cwd, ...(warning === '' ? {} : { warning }) }
+      }
     }
     const created = await this.provisionMilestoneSession(project, { wp, title: issue.title, cwd })
     if (typeof created.error === 'string') throw new BoardError('unavailable', created.error)
@@ -659,7 +697,14 @@ export class TaskBoardService {
       const next = setMilestoneSession(current, key, created.sessionId)
       return { board: next, value: created.sessionId }
     })
-    return { sessionId: created.sessionId, markdown, reused: false, sessionCwd: cwd, revision: result.board.revision }
+    return {
+      sessionId: created.sessionId,
+      markdown,
+      reused: false,
+      sessionCwd: cwd,
+      revision: result.board.revision,
+      ...(typeof created.warning === 'string' && created.warning !== '' ? { warning: created.warning } : {}),
+    }
   }
 
   /**
@@ -681,18 +726,28 @@ export class TaskBoardService {
       // leaves the composer without one.
       const created = await controller.create({ sessionId: requestedId, workspaceId: project.workspaceId })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
-      await this.attachToWorkspace(project, sessionId)
+      const warnings = []
+      // Move first, while the Session is still a Workspace member: the directory
+      // change must not depend on a later detach. The Session then stays a
+      // member, because the panel is about to open it: DSH renders the composer
+      // inert for a blank Session that belongs to no Workspace, and an inert
+      // composer never starts the turn that would attach it.
       const wanted = item.cwd ?? project.path
       if (wanted !== project.path) {
         if (!(await this.moveSession(sessionId, wanted))) {
+          warnings.push(`session: could not move to ${wanted}; it stays at the workspace root`)
           this.ctx?.logger?.warn?.(`task-board: Session ${sessionId} stays at the workspace root; could not move it to ${wanted}`)
         }
+      }
+      const member = await this.ensureMilestoneMember(project, sessionId)
+      if (member.member !== true) {
+        warnings.push('session: could not attach to the Workspace; the composer stays locked until the next open')
       }
       const session = this.sessions?.get?.(sessionId)
       if (session !== undefined) {
         try { this.sessionTitle?.rename?.(session, `${item.wp} · ${item.title.replace(/^\[WP\]\s*/, '')}`) } catch { /* display only */ }
       }
-      return { sessionId }
+      return { sessionId, ...(warnings.length === 0 ? {} : { warning: warnings.join('; ') }) }
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) }
     }
@@ -713,7 +768,61 @@ export class TaskBoardService {
       const next = clearMilestone(board, key)
       return { board: next, value: null }
     })
-    return { milestones: result.board.milestones.map((item) => milestoneView(item)), revision: result.board.revision }
+    return { milestones: this.milestoneViews(result.board), revision: result.board.revision }
+  }
+
+  /**
+   * Set or clear the local execution plan for one linked milestone. This writes
+   * only board-local planning state; GitHub and issue state are untouched.
+   * @param {Project} project
+   * @param {{repo?: unknown, number?: unknown, order?: unknown, note?: unknown, clear?: unknown}} input
+   * @param {'user'|'ai'} actor
+   * @param {number | undefined} expectedRevision
+   */
+  async milestonePlan(project, input = {}, actor = 'user', expectedRevision = undefined) {
+    const result = await this.store.withBoard(project.path, this.meta(project), expectedRevision, async (board) => {
+      const repo = typeof input.repo === 'string' ? input.repo.trim() : ''
+      const number = Number(input.number)
+      const wantedKey = repo !== '' && Number.isInteger(number) && number > 0 ? `${repo}#${number}` : ''
+      let snapshot = null
+      if (wantedKey !== '') snapshot = board.milestones.find((item) => milestoneKey(item) === wantedKey) ?? null
+      else if (board.milestones.length === 1) snapshot = board.milestones[0]
+      if (snapshot === null) {
+        throw new BoardError('not_found', wantedKey === ''
+          ? 'repo and number are required when several milestones are linked'
+          : `milestone ${wantedKey} is not linked`)
+      }
+      const key = milestoneKey(snapshot)
+      if (input.clear === true) {
+        return { board: clearMilestonePlan(board, key), value: { key, cleared: true } }
+      }
+      const view = milestoneView(snapshot)
+      const order = Array.isArray(input.order)
+        ? input.order.map((id) => typeof id === 'string' ? id.trim() : '')
+        : []
+      const issues = validatePlan(order, view.wps)
+      if (issues.length > 0) {
+        throw new BoardError('invalid_input', 'plan is not a valid execution order', { issues })
+      }
+      const note = typeof input.note === 'string' ? input.note.trim().slice(0, MAX_PLAN_NOTE) : ''
+      const next = setMilestonePlan(board, key, order, {
+        source: actor === 'ai' ? 'agent' : 'user',
+        note,
+        now: new Date().toISOString(),
+      })
+      return { board: next, value: { key, cleared: false } }
+    })
+    const views = this.milestoneViews(result.board)
+    const key = result.value.key
+    const view = views.find((item) => `${item.repo}#${item.number}` === key)
+    return {
+      key,
+      milestones: views,
+      plan: view?.plan ?? null,
+      orderSource: view?.orderSource ?? 'derived',
+      revision: result.board.revision,
+      cleared: result.value.cleared === true,
+    }
   }
 
   /** @param {Project} project */
@@ -780,25 +889,59 @@ export class TaskBoardService {
   }
 
   /**
-   * Keep one task Session out of its Workspace until its first turn starts.
+   * Keep one reserved Session (task or milestone) out of its Workspace until its
+   * first turn starts.
    * @param {Project} project
    * @param {string} sessionId
    */
   async reserveSession(project, sessionId) {
     this._reservedSessions.add(sessionId)
     const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
-    if (workspace === undefined || typeof workspace.detachSession !== 'function') return
+    if (workspace === undefined || typeof workspace.detachSession !== 'function') return false
     try {
       await workspace.detachSession(sessionId)
+      return true
     } catch (error) {
       this.ctx?.logger?.warn?.(`task-board: could not detach reserved Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      return false
     }
   }
 
   /**
-   * Reattach a reserved task Session once its first turn starts. A Session
-   * that never sends a turn never enters Workspace membership, so it cannot
-   * be picked up as a fresh conversation.
+   * Make a milestone Session a Workspace member, which is what makes its
+   * composer editable while it is still blank. The panel opens milestone
+   * Sessions immediately, so they are never left reserved: a blank Session
+   * outside every Workspace renders an inert composer, and the first turn that
+   * would attach it can never start.
+   * @param {Project} project
+   * @param {string} sessionId
+   * @returns {Promise<{blank: boolean | undefined, member: boolean}>}
+   */
+  async ensureMilestoneMember(project, sessionId) {
+    const header = (await this.sessionHeaders()).get(sessionId)
+    const blank = await this.sessionBlank(sessionId, header)
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined || typeof workspace.attachSession !== 'function' || !Array.isArray(workspace.sessionIds)) {
+      return { blank, member: false }
+    }
+    if (workspace.sessionIds.includes(sessionId)) {
+      this._reservedSessions.delete(sessionId)
+      return { blank, member: true }
+    }
+    try {
+      await workspace.attachSession(sessionId)
+      this._reservedSessions.delete(sessionId)
+      return { blank, member: workspace.sessionIds.includes(sessionId) }
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not attach milestone Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      return { blank, member: false }
+    }
+  }
+
+  /**
+   * Reattach a reserved Session (task or milestone) once its first turn starts.
+   * A Session that never sends a turn never enters Workspace membership, so it
+   * cannot be picked up as a fresh conversation.
    * @param {any} session
    */
   async onTurnStart(session) {
@@ -817,6 +960,7 @@ export class TaskBoardService {
     try {
       await workspace.attachSession(sessionId)
       this._reservedSessions.delete(sessionId)
+      this._openSessions.delete(sessionId)
     } catch (error) {
       this.ctx?.logger?.warn?.(`task-board: could not attach reserved Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -893,6 +1037,13 @@ export class TaskBoardService {
       const blank = await this.sessionBlank(sessionId, headerMap.get(sessionId))
       if (blank === undefined) continue
       if (blank) {
+        // The panel may be showing this Session right now: detaching it would
+        // freeze its composer (see docs/SESSION-LIFECYCLE.md). An opened
+        // Session keeps its membership until its first turn.
+        if (this._openSessions.has(sessionId)) {
+          this._reservedSessions.delete(sessionId)
+          continue
+        }
         this._reservedSessions.add(sessionId)
         if (!attached.has(sessionId) || typeof workspace.detachSession !== 'function') continue
         try {
@@ -915,8 +1066,78 @@ export class TaskBoardService {
   }
 
   /**
-   * Startup repair: reconcile task Sessions already attached to a Workspace
-   * by an older plugin build. Idempotent.
+   * Keep blank milestone Sessions out of Workspace membership and reattach used
+   * ones. This covers both the board's bindings and orphaned milestone Sessions
+   * that an older build moved into a worktree and left blank: DSH "New Session"
+   * would otherwise reuse them and land in that worktree.
+   * @param {Project} project
+   * @param {any} board
+   * @param {Map<string, any>} [headers]
+   */
+  async reconcileMilestoneSessions(project, board, headers) {
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined) return
+    const attached = new Set(workspace.sessionIds ?? [])
+    const headerMap = headers === undefined ? await this.sessionHeaders() : headers
+    const bound = new Set()
+    for (const binding of Object.values(board.milestoneSessions ?? {})) {
+      if (typeof binding?.sessionId === 'string') bound.add(binding.sessionId)
+    }
+    for (const sessionId of bound) {
+      const header = headerMap.get(sessionId)
+      const blank = await this.sessionBlank(sessionId, header)
+      if (blank === true) {
+        // A bound Session is one the panel opens, so it must be a member:
+        // detaching it renders an inert composer and the Session can never
+        // reach the first turn that would attach it again. Older builds that
+        // detached blank bindings are repaired here as well.
+        this._reservedSessions.delete(sessionId)
+        if (!attached.has(sessionId) && typeof workspace.attachSession === 'function') {
+          try {
+            await workspace.attachSession(sessionId)
+            attached.add(sessionId)
+          } catch (error) {
+            this.ctx?.logger?.warn?.(`task-board: could not attach blank milestone Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+        continue
+      }
+      if (blank === false) {
+        this._reservedSessions.delete(sessionId)
+        if (!attached.has(sessionId) && typeof workspace.attachSession === 'function') {
+          try {
+            await workspace.attachSession(sessionId)
+            attached.add(sessionId)
+          } catch (error) {
+            this.ctx?.logger?.warn?.(`task-board: could not attach used milestone Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+          }
+        }
+      }
+    }
+    let root
+    try { root = this.worktreeRootFor(project).abs } catch { return }
+    for (const sessionId of [...attached]) {
+      if (bound.has(sessionId)) continue
+      const header = headerMap.get(sessionId)
+      const cwd = this.sessionCwdFor(sessionId, header)
+      if (typeof cwd !== 'string' || !(cwd === root || cwd.startsWith(`${root}${sep}`))) continue
+      const blank = await this.sessionBlank(sessionId, header)
+      if (blank !== true) continue
+      this._reservedSessions.add(sessionId)
+      if (typeof workspace.detachSession !== 'function') continue
+      try {
+        await workspace.detachSession(sessionId)
+        attached.delete(sessionId)
+      } catch (error) {
+        this.ctx?.logger?.warn?.(`task-board: could not detach blank worktree Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  /**
+   * Startup repair: reconcile task and milestone Sessions already attached to a
+   * Workspace by an older plugin build (including blank milestone Sessions in a
+   * worktree, which DSH "New Session" would otherwise reuse). Idempotent.
    */
   async repairReservedSessions() {
     if (this._repairing !== undefined) return this._repairing
@@ -929,6 +1150,7 @@ export class TaskBoardService {
         let board
         try { board = await this.store.readBoard(project.path, this.meta(project)) } catch { continue }
         try { await this.reconcileTaskSessions(project, board, headers) } catch { /* best effort */ }
+        try { await this.reconcileMilestoneSessions(project, board, headers) } catch { /* best effort */ }
       }
     })().catch((error) => {
       this.ctx?.logger?.warn?.(`task-board: could not repair reserved Sessions: ${error instanceof Error ? error.message : String(error)}`)
@@ -1082,6 +1304,40 @@ export class TaskBoardService {
       try { await this.workspaceRegistry?.archiveSession?.(provisioned.sessionId) } catch { /* best effort */ }
       const capture = await this.store.captureOf(project.path, task)
       return { task: taskDetail(task, capture), capture, session: null, sessionError: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /**
+   * Attach the Session bound to a task, right before the panel opens it. A task
+   * Session is provisioned outside Workspace membership so DSH's New Session
+   * cannot reuse it while it sits blank; it must be a member before it is
+   * opened, or the composer renders inert and the first turn can never start.
+   * @param {Project} project
+   * @param {string} id task id
+   * @returns {Promise<{sessionId: string | null, attached: boolean}>}
+   */
+  async attachTaskSession(project, id) {
+    const board = await this.board(project)
+    const task = getTask(board, id)
+    const sessionId = task.session?.id
+    if (typeof sessionId !== 'string') return { sessionId: null, attached: false }
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined || typeof workspace.attachSession !== 'function' || !Array.isArray(workspace.sessionIds)) {
+      return { sessionId, attached: false }
+    }
+    if (workspace.sessionIds.includes(sessionId)) {
+      this._reservedSessions.delete(sessionId)
+      this._openSessions.add(sessionId)
+      return { sessionId, attached: true }
+    }
+    try {
+      await workspace.attachSession(sessionId)
+      this._reservedSessions.delete(sessionId)
+      this._openSessions.add(sessionId)
+      return { sessionId, attached: workspace.sessionIds.includes(sessionId) }
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not attach task Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      return { sessionId, attached: false }
     }
   }
 
