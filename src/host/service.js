@@ -531,6 +531,11 @@ export class TaskBoardService {
     for (const binding of Object.values(board.milestoneSessions ?? {})) {
       if (typeof binding?.sessionId === 'string') owned.add(binding.sessionId)
     }
+    // Task Sessions have their own reconcile; this cleanup is only about
+    // milestone leftovers.
+    for (const task of board.tasks ?? []) {
+      if (typeof task?.session?.id === 'string') owned.add(task.session.id)
+    }
     const now = Date.now()
     for (const sessionId of [...(workspace.sessionIds ?? [])]) {
       if (owned.has(sessionId) || this._openSessions.has(sessionId)) continue
