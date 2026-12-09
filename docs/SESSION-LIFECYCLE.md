@@ -80,6 +80,18 @@ permanent. Never detach a Session the panel is about to open.
   Session the panel opened is remembered (`_openSessions`) and the board's
   reconcile never detaches it again — otherwise a board reload would freeze the
   composer of the conversation on screen.
+- `reuseBoundSession` decides whether a binding can be opened: a stored Session
+  counts even when its Agent is not loaded (a restart leaves every Session
+  cold), it is moved to the worktree when it works elsewhere, and a Session that
+  already has turns is never abandoned because a move failed — the board opens
+  it where it is and reports the warning.
+- `detachStaleOrphanSessions` runs at startup: a blank, unbound Session carrying
+  a board title (`<WP-ID> · …`) and older than an hour is detached, so it stops
+  being a New Session candidate. Bound Sessions, Sessions the panel opened, and
+  Sessions without a board title are left alone.
+- A board Session is named `<id> · <title>`; the id prefix is stripped from the
+  title first, so `[WP] AL1-SQL-00b · …` no longer renders as
+  `AL1-SQL-00b · AL1-SQL-00b · …`.
 - `reconcileMilestoneSessions` attaches blank bound Sessions and only detaches
   *unbound* leftovers inside the worktree root (orphans with no panel path).
 - `onTurnStart` keeps its job: a reserved Session joins its Workspace on the first

@@ -87,6 +87,8 @@ try {
   // A stateful stand-in for the Host services the board talks to: session
   // creation, the committed directory, and Workspace membership.
   const created = new Set()
+  /** Stored Sessions survive a restart even when their Agent is unloaded. */
+  const persisted = new Set()
   const dirs = new Map()
   const attached = new Set()
   const routes = new Map()
@@ -123,6 +125,7 @@ try {
             throw error
           }
           created.add(sessionId)
+          persisted.add(sessionId)
           dirs.set(sessionId, cwd ?? workspace.path)
           if (workspaceId !== undefined) {
             attached.add(sessionId)
@@ -130,10 +133,15 @@ try {
           }
           return { sessionId }
         },
-        resolveAgent: async (id) => (created.has(id) ? { agent: { id } } : { error: { code: 'session/not-found' } }),
+        // The Host can load a stored Session on demand, so a cold binding is resolvable.
+        resolveAgent: async (id) => (persisted.has(id) ? { agent: { id } } : { error: { code: 'session/not-found' } }),
       },
       sessionTitle: { rename: () => {} },
-      sessionQuery: undefined,
+      sessionQuery: {
+        getListMetadata: () => ({ blank: false }),
+        listSessions: async () => [...persisted].map((id) => ({ header: { id, cwd: dirs.get(id) ?? repoPath, createdAt: Date.now() } })),
+        readSession: async () => ({ events: [] }),
+      },
       sessionProjectionCache: undefined,
     })[name],
   }
@@ -232,6 +240,17 @@ try {
     `${started.sessionMoved} -> ${dirs.get(started.sessionId)}`)
   const again2 = await service.milestoneStart(project, { wp: 'E2E-A-01' })
   check('start is idempotent', again2.worktree.created === false && again2.sessionReused === true)
+
+  // A restart leaves the Session stored but not loaded into the Agent registry.
+  // 开工 must reuse that binding instead of creating a second Session and
+  // rewriting it (which used to leave the first one as New Session fodder).
+  created.delete(started.sessionId)
+  const cold = await service.milestoneStart(project, { wp: 'E2E-A-01' })
+  check('a restart does not orphan the bound Session',
+    cold.sessionId === started.sessionId && cold.sessionReused === true, cold.sessionId)
+  const coldState = await service.state(project)
+  check('the binding still points at the original Session',
+    coldState.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`]?.sessionId === started.sessionId)
   check('the source checkout did not move during start',
     git(repoPath, 'rev-parse', 'HEAD') === headBefore && git(repoPath, 'rev-parse', '--abbrev-ref', 'HEAD') === branchBefore,
     branchBefore)

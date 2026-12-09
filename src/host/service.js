@@ -74,6 +74,26 @@ function sessionPatch(value) {
   return undefined
 }
 
+/**
+ * A Session title body without the id prefix. The board names a Session
+ * `<id> · <title>`; issue titles already start with `[WP] <id> · `, so a naive
+ * prefix produced `AL1-SQL-00b · AL1-SQL-00b · …` in the sidebar.
+ * @param {string} id
+ * @param {string} title
+ * @returns {string}
+ */
+function workPackageTitleBody(id, title) {
+  const stripped = title.replace(/^\[WP\]\s*/, '')
+  const prefix = `${id} · `
+  return stripped.startsWith(prefix) ? stripped.slice(prefix.length) : stripped
+}
+
+/** A title the board gave a Session: `<WP-ID> · …` (e.g. `AL1-SQL-00b · …`). */
+const WORK_PACKAGE_TITLE = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+ · /
+
+/** A board Session may be detached only after this much quiet time. */
+const STALE_SESSION_MS = 60 * 60 * 1000
+
 export class TaskBoardService {
   /**
    * @param {{store: import('./store.js').BoardStore, workspaceRegistry?: any, workingDirectory?: any, sessions?: any, config?: {dataDirectory?: string}}} deps
@@ -415,6 +435,123 @@ export class TaskBoardService {
   }
 
   /**
+   * Header of one Session, live or only persisted. The startup header cache is
+   * refreshed on a miss so a Session created after it was built still resolves.
+   * @param {string} sessionId
+   * @returns {Promise<any | undefined>}
+   */
+  async sessionHeaderFor(sessionId) {
+    const cached = (await this.sessionHeaders()).get(sessionId)
+    if (cached !== undefined) return cached
+    const query = this.sessionQuery
+    if (query === undefined || typeof query.listSessions !== 'function') return undefined
+    try {
+      const records = await query.listSessions()
+      const fresh = records.find((record) => record?.header?.id === sessionId)
+      if (fresh === undefined) return undefined
+      this._sessionHeaders = new Map(records.map((record) => [record.header.id, record.header]))
+      return fresh.header
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Whether a Session exists, whether or not its Agent is loaded. A restart
+   * leaves every stored Session "cold", and treating that as "gone" is what
+   * made 开工 create a second Session and rewrite the binding.
+   * @param {string} sessionId
+   * @returns {Promise<boolean>}
+   */
+  async sessionExists(sessionId) {
+    if (this.sessions?.get?.(sessionId) !== undefined) return true
+    return (await this.sessionHeaderFor(sessionId)) !== undefined
+  }
+
+  /**
+   * Reuse the Session bound to one work package: same directory when it already
+   * works there, moved there when it does not, and never abandoned while it has
+   * turns (a move that fails keeps the history rather than starting over).
+   * @param {string} sessionId
+   * @param {string} wanted
+   * @returns {Promise<{reused: boolean, moved?: boolean, warning?: string}>}
+   */
+  async reuseBoundSession(sessionId, wanted) {
+    const header = await this.sessionHeaderFor(sessionId)
+    if (header === undefined && this.sessions?.get?.(sessionId) === undefined) return { reused: false }
+    const current = this.sessionDirectory(sessionId) ?? this.sessionCwdFor(sessionId, header)
+    if (current === wanted) return { reused: true }
+    if (await this.moveSession(sessionId, wanted)) return { reused: true, moved: true }
+    const blank = await this.sessionBlank(sessionId, header)
+    if (blank === false) {
+      return { reused: true, warning: `session: could not move to ${wanted}; it opens where it already is` }
+    }
+    return { reused: false }
+  }
+
+  /**
+   * The title the board gave a Session, from the projection when the cache has
+   * it and from the log otherwise.
+   * @param {string} sessionId
+   * @param {any} [header]
+   * @returns {Promise<string | undefined>}
+   */
+  async sessionTitleOf(sessionId, header) {
+    if (header !== undefined && this.projectionCache !== undefined) {
+      try {
+        const block = this.projectionCache.cachedSnapshot?.(header, ['title'])
+        const projected = block?.values?.title
+        if (typeof projected === 'string' && projected !== '') return projected
+      } catch { /* fall through to the log */ }
+    }
+    try {
+      const snapshot = await this.sessionQuery?.readSession?.(sessionId)
+      const event = (snapshot?.events ?? []).find((item) => item?.type === 'session/title')
+      const title = event?.data?.title
+      if (typeof title === 'string' && title !== '') return title
+    } catch { /* unknown */ }
+    return undefined
+  }
+
+  /**
+   * Detach blank Work-package Sessions no binding owns. DSH's New Session reuses
+   * the first blank Workspace member, and every board Session's header cwd is
+   * the Workspace root, so a leftover blank WP Session is what a user's "new
+   * conversation" silently becomes — carrying that work package's brief draft.
+   * Only stale, unbound, blank Session are touched: one the panel just opened is
+   * never ripped away (see docs/SESSION-LIFECYCLE.md).
+   * @param {Project} project
+   * @param {any} board
+   * @param {Map<string, any>} headers
+   */
+  async detachStaleOrphanSessions(project, board, headers) {
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined || typeof workspace.detachSession !== 'function') return
+    const owned = new Set()
+    for (const binding of Object.values(board.milestoneSessions ?? {})) {
+      if (typeof binding?.sessionId === 'string') owned.add(binding.sessionId)
+    }
+    const now = Date.now()
+    for (const sessionId of [...(workspace.sessionIds ?? [])]) {
+      if (owned.has(sessionId) || this._openSessions.has(sessionId)) continue
+      const header = headers.get(sessionId)
+      if (header === undefined) continue
+      const createdAt = typeof header.createdAt === 'number' ? header.createdAt : 0
+      if (now - createdAt < STALE_SESSION_MS) continue
+      const blank = await this.sessionBlank(sessionId, header)
+      if (blank !== true) continue
+      const title = await this.sessionTitleOf(sessionId, header)
+      if (typeof title !== 'string' || !WORK_PACKAGE_TITLE.test(title)) continue
+      try {
+        await workspace.detachSession(sessionId)
+        this.ctx?.logger?.info?.(`task-board: detached blank Work-package Session ${sessionId} (${title}); no binding owns it`)
+      } catch (error) {
+        this.ctx?.logger?.warn?.(`task-board: could not detach orphan Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  /**
    * Resolve the worktree location for one package. The root is configurable but
    * must stay inside the workspace, so a Session created there keeps its
    * Workspace mapping and the path stays git-ignored by the repo's `.dsh/` rule.
@@ -584,13 +721,12 @@ export class TaskBoardService {
     const bound = board.milestoneSessions[key]?.sessionId
     let sessionId
     let sessionMoved = false
-    if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
-      const current = this.sessionDirectory(bound)
-      if (current === sessionCwd) {
+    if (typeof bound === 'string') {
+      const reuse = await this.reuseBoundSession(bound, sessionCwd)
+      if (reuse.reused === true) {
         sessionId = bound
-      } else if (await this.moveSession(bound, sessionCwd)) {
-        sessionId = bound
-        sessionMoved = true
+        sessionMoved = reuse.moved === true
+        if (typeof reuse.warning === 'string') warnings.push(reuse.warning)
       }
     }
     const sessionReused = sessionId !== undefined
@@ -672,7 +808,7 @@ export class TaskBoardService {
       ? ''
       : 'session: could not attach the Session to its Workspace; the composer stays locked until the next open'
     if (issue.state === 'closed') {
-      if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
+      if (typeof bound === 'string' && await this.sessionExists(bound)) {
         // Reviewing a finished package: open the existing Session in place and
         // never create a new one or claim a worktree for a closed issue.
         const warning = memberWarning(await this.ensureMilestoneMember(project, bound))
@@ -680,15 +816,17 @@ export class TaskBoardService {
       }
       throw new BoardError('invalid_input', '该工作包已关闭且没有已绑定的会话；请查看简报，或重新打开 issue。')
     }
-    if (typeof bound === 'string' && this.sessions?.get?.(bound) !== undefined) {
-      const current = this.sessionDirectory(bound)
-      if (current === cwd) {
+    if (typeof bound === 'string') {
+      const reuse = await this.reuseBoundSession(bound, cwd)
+      if (reuse.reused === true) {
         const warning = memberWarning(await this.ensureMilestoneMember(project, bound))
-        return { sessionId: bound, markdown, reused: true, sessionCwd: cwd, ...(warning === '' ? {} : { warning }) }
-      }
-      if (await this.moveSession(bound, cwd)) {
-        const warning = memberWarning(await this.ensureMilestoneMember(project, bound))
-        return { sessionId: bound, markdown, reused: true, sessionMoved: true, sessionCwd: cwd, ...(warning === '' ? {} : { warning }) }
+        const notes = [warning, reuse.warning].filter((item) => typeof item === 'string' && item !== '')
+        return {
+          sessionId: bound, markdown, reused: true,
+          ...(reuse.moved === true ? { sessionMoved: true } : {}),
+          sessionCwd: reuse.moved === true ? cwd : (await this.sessionCwdFor(bound, (await this.sessionHeaders()).get(bound))) ?? cwd,
+          ...(notes.length === 0 ? {} : { warning: notes.join('; ') }),
+        }
       }
     }
     const created = await this.provisionMilestoneSession(project, { wp, title: issue.title, cwd })
@@ -745,7 +883,7 @@ export class TaskBoardService {
       }
       const session = this.sessions?.get?.(sessionId)
       if (session !== undefined) {
-        try { this.sessionTitle?.rename?.(session, `${item.wp} · ${item.title.replace(/^\[WP\]\s*/, '')}`) } catch { /* display only */ }
+        try { this.sessionTitle?.rename?.(session, `${item.wp} · ${workPackageTitleBody(item.wp, item.title)}`) } catch { /* display only */ }
       }
       return { sessionId, ...(warnings.length === 0 ? {} : { warning: warnings.join('; ') }) }
     } catch (error) {
@@ -877,7 +1015,7 @@ export class TaskBoardService {
       })
       const sessionId = typeof created?.sessionId === 'string' ? created.sessionId : requestedId
       await this.reserveSession(project, sessionId)
-      const title = `${task.id} · ${task.title}`
+      const title = `${task.id} · ${workPackageTitleBody(task.id, task.title)}`
       const session = this.sessions?.get?.(sessionId)
       if (session !== undefined) {
         try { this.sessionTitle?.rename?.(session, title) } catch { /* title is a display concern */ }
@@ -1151,6 +1289,7 @@ export class TaskBoardService {
         try { board = await this.store.readBoard(project.path, this.meta(project)) } catch { continue }
         try { await this.reconcileTaskSessions(project, board, headers) } catch { /* best effort */ }
         try { await this.reconcileMilestoneSessions(project, board, headers) } catch { /* best effort */ }
+        try { await this.detachStaleOrphanSessions(project, board, headers) } catch { /* best effort */ }
       }
     })().catch((error) => {
       this.ctx?.logger?.warn?.(`task-board: could not repair reserved Sessions: ${error instanceof Error ? error.message : String(error)}`)

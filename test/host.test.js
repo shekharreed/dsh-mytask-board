@@ -24,6 +24,8 @@ async function fixture() {
   const directories = new Map()
   const moved = []
   let blank = false
+  const headers = new Map([['session-1', { id: 'session-1', cwd: dir, createdAt: Date.now() }]])
+  const events = new Map()
   let failMove = false
   let failDetach = false
   let failAttach = false
@@ -66,8 +68,8 @@ async function fixture() {
       if (name === 'sessionQuery') {
         return {
           getListMetadata: () => ({ blank, lastPromptAt: blank ? null : 1 }),
-          listSessions: async () => [{ header: { id: 'session-1', cwd: dir } }],
-          readSession: async () => ({ events: [] }),
+          listSessions: async () => [...headers.values()].map((header) => ({ header })),
+          readSession: async (id) => ({ events: events.get(id) ?? [] }),
         }
       }
       if (name === 'sessionController') {
@@ -95,6 +97,8 @@ async function fixture() {
   return {
     dir, store, service, project, session, created, attached, detached, requests, renamed, workspace, directories, moved,
     setBlank: (value) => { blank = value },
+    setHeader: (id, header) => { headers.set(id, header) },
+    setEvents: (id, list) => { events.set(id, list) },
     setFailMove: (value) => { failMove = value },
     setFailDetach: (value) => { failDetach = value },
     setFailAttach: (value) => { failAttach = value },
@@ -635,6 +639,108 @@ test('a task Session the panel opened survives the next board load', async () =>
     // that may be on screen: that would freeze its composer mid-typing.
     await service.state(project)
     assert.ok(workspace.sessionIds.includes(sessionId), 'the Session on screen stays editable')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+function oneWorkPackage() {
+  return buildSnapshot([
+    {
+      number: 22,
+      title: '[WP] AL1-A',
+      state: 'open',
+      body: '```yaml\nwp: AL1-A\ndepends: []\nclause: AL-A-01\noracle: spec\n```',
+    },
+  ], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: '2026-12-08T06:00:00.000Z' })
+}
+
+test('milestone.start reuses a bound Session that is only persisted (cold after a restart)', async () => {
+  const { dir, store, service, project, requests, moved, setHeader } = await fixture()
+  try {
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => {
+      const withSnapshot = setMilestoneSnapshot(board, oneWorkPackage())
+      return { board: setMilestoneSession(withSnapshot, 'o/r#1:AL1-A', 'session-cold') }
+    })
+    // Not in the Agent registry: only the stored header and projection exist.
+    setHeader('session-cold', { id: 'session-cold', cwd: dir, createdAt: Date.now() - 3600e3 })
+    await mkdir(join(dir, '.dsh', 'worktrees', 'al1-a'), { recursive: true })
+
+    const result = await service.milestoneStart(project, { wp: 'AL1-A', worktree: false })
+    assert.equal(result.sessionId, 'session-cold')
+    assert.equal(result.sessionReused, true, 'the binding is reused instead of starting over')
+    assert.equal(result.sessionMoved, true)
+    assert.equal(requests.length, 0, 'no second Session is created')
+    assert.ok(moved.includes(join(dir, '.dsh', 'worktrees', 'al1-a')))
+    const board = await store.readBoard(project.path, service.meta(project))
+    assert.equal(board.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-cold', 'the binding is untouched')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a bound Session with turns is never abandoned when it cannot be moved', async () => {
+  const { dir, store, service, project, requests, setHeader, setEvents, setFailMove } = await fixture()
+  try {
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => {
+      const withSnapshot = setMilestoneSnapshot(board, oneWorkPackage())
+      return { board: setMilestoneSession(withSnapshot, 'o/r#1:AL1-A', 'session-used') }
+    })
+    setHeader('session-used', { id: 'session-used', cwd: dir, createdAt: Date.now() - 3600e3 })
+    setEvents('session-used', [{ type: 'turn/start', data: { turn: 1 } }])
+    await mkdir(join(dir, '.dsh', 'worktrees', 'al1-a'), { recursive: true })
+    setFailMove(true)
+
+    const result = await service.milestoneStart(project, { wp: 'AL1-A', worktree: false })
+    assert.equal(result.sessionId, 'session-used', 'real history wins over a fresh Session')
+    assert.equal(result.sessionReused, true)
+    assert.ok(result.warnings.some((item) => /could not move/.test(item)), 'the move failure is visible')
+    assert.equal(requests.length, 0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a milestone Session title does not repeat the work package id', async () => {
+  const { dir, service, project, renamed } = await fixture()
+  try {
+    const provisioned = await service.provisionMilestoneSession(project, {
+      wp: 'AL1-X-01',
+      title: '[WP] AL1-X-01 · demo package',
+      cwd: join(dir, '.dsh', 'worktrees', 'al1-x-01'),
+    })
+    assert.equal(typeof provisioned.sessionId, 'string')
+    assert.equal(renamed[0].title, 'AL1-X-01 · demo package')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('startup repair detaches stale blank Work-package Sessions no binding owns', async () => {
+  const { dir, store, service, project, workspace, setHeader, setEvents, setBlank } = await fixture()
+  try {
+    await store.withBoard(project.path, service.meta(project), undefined, async (board) => {
+      const withSnapshot = setMilestoneSnapshot(board, oneWorkPackage())
+      return { board: setMilestoneSession(withSnapshot, 'o/r#1:AL1-A', 'session-bound') }
+    })
+    const old = Date.now() - 2 * 3600e3
+    setBlank(true)
+    workspace.sessionIds = ['session-bound', 'session-orphan', 'session-fresh', 'session-user']
+    for (const id of ['session-bound', 'session-orphan', 'session-user']) {
+      setHeader(id, { id, cwd: dir, createdAt: old })
+    }
+    setHeader('session-fresh', { id: 'session-fresh', cwd: dir, createdAt: Date.now() })
+    setEvents('session-bound', [{ type: 'session/title', data: { title: 'AL1-A · bound' } }])
+    setEvents('session-orphan', [{ type: 'session/title', data: { title: 'AL1-A · orphan' } }])
+    setEvents('session-fresh', [{ type: 'session/title', data: { title: 'AL1-A · fresh' } }])
+    setEvents('session-user', [{ type: 'session/title', data: { title: '随手记' } }])
+
+    await service.repairReservedSessions()
+
+    assert.equal(workspace.sessionIds.includes('session-orphan'), false, 'an unbound blank WP Session is detached')
+    assert.ok(workspace.sessionIds.includes('session-bound'), 'a bound Session is kept')
+    assert.ok(workspace.sessionIds.includes('session-fresh'), 'a session the panel just opened is kept')
+    assert.ok(workspace.sessionIds.includes('session-user'), 'an untitled user session is kept')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
