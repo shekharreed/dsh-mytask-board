@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
         milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'closed',
         milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
-        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneNeedsResync: 'This snapshot predates design-branch derivation — sync again before starting.', milestoneSessionOpened: 'Session opened', milestoneSessionReused: 'reused', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
+        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneNeedsResync: 'This snapshot predates design-branch derivation — sync again before starting.', worktreeDir: 'Worktree directory', milestoneSessionOpened: 'Session opened', milestoneSessionReused: 'reused', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
         milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已关闭',
         milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
-        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneNeedsResync: '当前快照早于“设计分支自动派生”，请重新同步后再开工。', milestoneSessionOpened: '会话已打开', milestoneSessionReused: '复用已有会话', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
+        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneNeedsResync: '当前快照早于“设计分支自动派生”，请重新同步后再开工。', worktreeDir: '工作区目录', milestoneSessionOpened: '会话已打开', milestoneSessionReused: '复用已有会话', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制',
       },
     }
 
@@ -1425,6 +1425,36 @@ window.__ModuleLoader__.load({
       state.tasks.length > 1 ? h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, `+${state.tasks.length - 1}`) : null)
     }
 
+    /**
+     * The Session header shows the branch; this shows the directory that branch
+     * lives in, so a worktree is visible without opening the board.
+     */
+    function WorktreeDirChip(props) {
+      const { t, sessionId } = props
+      const [worktree, setWorktree] = useState(null)
+      const load = useCallback(async () => {
+        if (!sessionId) { setWorktree(null); return }
+        try {
+          const body = await apiGet('/session', { sessionId })
+          setWorktree(body.worktree ?? null)
+        } catch {
+          setWorktree(null)
+        }
+      }, [sessionId])
+      useEffect(() => { void load() }, [load])
+      useEffect(() => {
+        const onFocus = () => { void load() }
+        window.addEventListener('focus', onFocus)
+        return () => window.removeEventListener('focus', onFocus)
+      }, [load])
+      if (worktree === null) return null
+      return h('span', {
+        title: `${t('worktreeDir')} ${worktree.path}`,
+        style: { display: 'inline-flex', alignItems: 'center', gap: '6px', height: '28px', boxSizing: 'border-box', maxWidth: '260px', border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-secondary)', borderRadius: '9999px', padding: '0 10px', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
+      },
+      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `\u2302 ${worktree.relPath}`))
+    }
+
     /** Status → the actions the turn-tail row offers. Mirrors the card menu. */
     const TURN_TAIL_ACTIONS = {
       todo: [{ key: 'start', label: 'start', action: 'start' }],
@@ -1541,7 +1571,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       __test: { buildTaskBrief, parseTaskDocSections, fetchTaskDocs, openSessionWithBrief, readStoredWorkspace, rememberWorkspace, selectWorkspace, MilestoneTab,
-        turnTailActions: (status) => TURN_TAIL_ACTIONS[status] ?? [] },
+        turnTailActions: (status) => TURN_TAIL_ACTIONS[status] ?? [], WorktreeDirChip },
       apply(ctx) {
         ctx.locale.register('taskBoard', { en: DICT.en, zh: DICT.zh, ja: DICT.en, es: DICT.en, fr: DICT.en, de: DICT.en, ru: DICT.en, pt: DICT.en })
         const t = ctx.locale.bind('taskBoard')
@@ -1557,6 +1587,10 @@ window.__ModuleLoader__.load({
           name: 'conversation.session.header.utilities', id: 'task-board-chip', order: -4, locale: 'taskBoard',
           inject: (sessionId) => ({ ctx, t, sessionId }),
         }, TaskChip))
+        ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+          name: 'conversation.session.header.utilities', id: 'worktree-dir-chip', order: -3, locale: 'taskBoard',
+          inject: (sessionId) => ({ t, sessionId }),
+        }, WorktreeDirChip))
         ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
           name: 'conversation.chat.turnTail', id: 'task-board-turn-tail', order: 30, locale: 'taskBoard',
           inject: (sessionId) => ({ ctx, t, sessionId }),

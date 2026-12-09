@@ -439,6 +439,36 @@ export class TaskBoardService {
     }
   }
 
+  /**
+   * The configured worktree root for a project, without a package slug.
+   * @param {Project} project
+   */
+  worktreeRootFor(project) {
+    const probe = this.worktreePathFor(project, 'x')
+    return { abs: probe.path.slice(0, -2), rel: probe.relPath.slice(0, -2) }
+  }
+
+  /**
+   * Where a Session works, when it works inside a worktree of its Workspace.
+   * @param {string} sessionId
+   * @param {Project} project
+   */
+  sessionWorktree(sessionId, project) {
+    const directory = this.sessionDirectory(sessionId)
+    if (typeof directory !== 'string' || directory === '') return null
+    if (project === undefined || project === null) return null
+    let root
+    try {
+      root = this.worktreeRootFor(project)
+    } catch {
+      return null
+    }
+    const prefix = root.abs + sep
+    if (!directory.startsWith(prefix)) return null
+    const rest = directory.slice(prefix.length).split(sep).join('/')
+    return { path: directory, relPath: `${root.rel}/${rest}` }
+  }
+
   /** @param {Project} project @param {string} slug */
   worktreeStateFor(project, slug) {
     const spot = this.worktreePathFor(project, slug)
@@ -1155,6 +1185,7 @@ export class TaskBoardService {
     return {
       project: { workspaceId: workspace.id, name: workspace.title },
       tasks,
+      worktree: this.sessionWorktree(sessionId, project),
     }
   }
 

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A header chip next to the branch shows the directory the Session actually works in (`.dsh/worktrees/<slug>`), so a worktree is visible without opening the board. The `/session` route now reports `worktree`, and the chip hides itself for Sessions outside a worktree.
+
 ### Fixed
 
 - The automatic design-branch merge was inverted: the probe asked whether the design exists at the design ref (always true) instead of at the base, so it always decided "no merge" and worktrees silently lacked the design. It now probes the base; the e2e covers both answers.

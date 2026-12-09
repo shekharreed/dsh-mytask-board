@@ -13,7 +13,7 @@ const ReactStub = {
   useRef: (value) => ({ current: value }),
 }
 
-test('client module loads and registers the four slots', async () => {
+test('client module loads and registers the five slots', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const registrations = []
   const locales = {}
@@ -52,8 +52,10 @@ test('client module loads and registers the four slots', async () => {
     'main',
     'sidebar.panellist',
     'conversation.session.header.utilities',
+    'conversation.session.header.utilities',
     'conversation.chat.turnTail',
   ])
+  assert.equal(registrations[3].registration.options.id, 'worktree-dir-chip')
   const main = registrations[0].registration
   assert.equal(main.options.key, 'tasks')
   assert.ok(typeof main.component === 'function')
@@ -92,6 +94,7 @@ test('BoardPanel renders board, capability map and milestone tabs', async () => 
   assert.match(code, /\['milestone', t\('milestoneTab'\)\]/)
   assert.match(code, /view === 'map' \? mapPanel : milestonePanel/)
   assert.match(code, /t\('milestoneStart'\)/)
+  assert.match(code, /worktree-dir-chip/)
   assert.match(code, /wp\.worktreeCommands/)
   assert.match(code, /function MilestoneTab\(props\)/)
   assert.match(code, /function MilestoneTab\(props\)/)
@@ -102,7 +105,7 @@ test('client DICT carries every milestone key in en and zh', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const keys = ['milestoneTab', 'milestoneEmpty', 'milestoneEmptyHint', 'milestoneRepo', 'milestoneNumber', 'milestoneSync', 'milestoneClear', 'milestoneSynced',
     'milestoneFetched', 'milestoneStale', 'milestoneWps', 'milestoneReady', 'milestoneBlocked', 'milestoneClosed', 'milestoneBroken', 'milestoneGates',
-    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneWorktreeLabel', 'milestoneSessionLabel', 'milestoneWorktreeNone', 'milestoneSessionNone', 'milestoneSessionBound', 'milestoneWillCreate', 'milestoneBranchOf', 'milestoneWorktreeFailed', 'milestoneStart', 'milestoneContinue', 'milestonePreparing', 'milestoneNeedsResync', 'milestoneSessionOpened', 'milestoneSessionReused', 'milestoneMore', 'milestoneLess', 'milestoneMenuSession', 'milestoneMenuClaim', 'milestoneMenuBrief', 'milestoneMenuCommands', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneCreateWorktree', 'milestoneWorktreeCreated', 'milestoneWorktreeExists', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing']
+    'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneWorktreeLabel', 'milestoneSessionLabel', 'milestoneWorktreeNone', 'milestoneSessionNone', 'milestoneSessionBound', 'milestoneWillCreate', 'milestoneBranchOf', 'milestoneWorktreeFailed', 'milestoneStart', 'milestoneContinue', 'milestonePreparing', 'worktreeDir', 'milestoneNeedsResync', 'milestoneSessionOpened', 'milestoneSessionReused', 'milestoneMore', 'milestoneLess', 'milestoneMenuSession', 'milestoneMenuClaim', 'milestoneMenuBrief', 'milestoneMenuCommands', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneCreateWorktree', 'milestoneWorktreeCreated', 'milestoneWorktreeExists', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing']
   for (const key of keys) {
     const hits = code.split(`${key}: '`).length - 1
     assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)
