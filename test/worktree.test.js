@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createWorktree, deleteMergedBranch, inspectWorktree, parseWorktreeList, pruneWorktrees, removeWorktree } from '../src/host/worktree.js'
+import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, parseWorktreeList, pruneWorktrees, removeWorktree } from '../src/host/worktree.js'
 
 async function repoFixture() {
   const dir = await mkdtemp(join(tmpdir(), 'wt-test-'))
@@ -225,6 +225,34 @@ test('pruneWorktrees: is idempotent', async () => {
   try {
     assert.equal((await pruneWorktrees({ repoPath: fixture.repo })).pruned, true)
     assert.equal((await pruneWorktrees({ repoPath: fixture.repo })).pruned, true)
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+
+test('cleanWorktree: removes ignored files but keeps the checkout and refuses a dirty tree', async () => {
+  const fixture = await repoFixture()
+  try {
+    await writeFile(join(fixture.repo, '.gitignore'), 'node_modules/\n')
+    fixture.git('add', '.gitignore')
+    fixture.git('commit', '-q', '-m', 'ignore deps')
+    const path = join(fixture.dir, 'wt-clean-work')
+    fixture.git('worktree', 'add', '-q', path, '-b', 'wp/clean-work', 'main')
+    await mkdir(join(path, 'node_modules'))
+    await writeFile(join(path, 'node_modules', 'dep.js'), 'x')
+
+    const result = await cleanWorktree({ repoPath: fixture.repo, worktreePath: path })
+    assert.equal(result.cleaned, true)
+    assert.equal(existsSync(join(path, 'node_modules')), false, 'the ignored dependency directory is gone')
+    assert.ok(existsSync(join(path, 'a.txt')), 'the tracked checkout survives')
+    assert.ok(existsSync(join(path, '.git')), 'the worktree stays linked to the repository')
+
+    await writeFile(join(path, 'a.txt'), 'changed')
+    await assert.rejects(
+      cleanWorktree({ repoPath: fixture.repo, worktreePath: path }),
+      (error) => error.code === 'invalid_input' && /uncommitted/.test(error.message),
+    )
   } finally {
     await fixture.cleanup()
   }

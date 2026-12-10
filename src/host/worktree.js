@@ -197,6 +197,21 @@ export async function inspectWorktree(input) {
 }
 
 /**
+ * Delete ignored and untracked files inside one worktree (dependencies, build
+ * output), leaving the checkout itself valid. Refuses a dirty tree so nothing
+ * that is still tracked or intentionally untracked is thrown away.
+ * @param {{repoPath: string, worktreePath: string}} input
+ */
+export async function cleanWorktree(input) {
+  const info = await inspectWorktree({ repoPath: input.repoPath, worktreePath: input.worktreePath })
+  if (info.registered !== true) throw new BoardError('invalid_input', `${input.worktreePath} is not a registered worktree`)
+  if (info.statusOk !== true) throw new BoardError('unavailable', `cannot read the status of ${input.worktreePath}`)
+  if (info.clean !== true) throw new BoardError('invalid_input', `${info.dirtyCount} uncommitted change(s); commit or remove them first`)
+  await git(input.worktreePath, ['clean', '-xdf'])
+  return { cleaned: true, ignoredFiles: info.ignoredFiles }
+}
+
+/**
  * Remove one worktree. Never forces: a dirty or unregistered worktree is
  * refused, and the branch is left alone.
  * @param {{repoPath: string, worktreePath: string}} input

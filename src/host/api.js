@@ -227,6 +227,17 @@ export function registerApi(ctx, service) {
             return service.milestoneSync(project, payload, 'user', expectedRevision)
           case 'milestone.checkDesign':
             return service.milestoneCheckDesign(project)
+          case 'milestone.clean':
+            return service.milestoneClean(project, {
+              wp: payload.wp,
+              dryRun: payload.dryRun === true,
+            })
+          case 'milestone.drop':
+            return service.milestoneDrop(project, {
+              wp: payload.wp,
+              dryRun: payload.dryRun === true,
+              expectedPath: typeof payload.expectedPath === 'string' ? payload.expectedPath : undefined,
+            })
           case 'milestone.reclaim':
             return service.milestoneReclaim(project, {
               wp: payload.wp,

@@ -15,7 +15,7 @@ import {
 import { designMergeTarget, milestoneKey, milestoneView, validatePlan, workBrief, workPackageSlug } from '../core/milestone.js'
 import { claimPlan } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
-import { createWorktree, deleteMergedBranch, inspectWorktree, pruneWorktrees, removeWorktree } from './worktree.js'
+import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, pruneWorktrees, removeWorktree } from './worktree.js'
 import { fetchMilestone } from './milestone.js'
 
 /**
@@ -632,6 +632,87 @@ export class TaskBoardService {
     this._reservedSessions.delete(sessionId)
     this._openSessions.delete(sessionId)
     return true
+  }
+
+  /**
+   * Resolve and validate the worktree of one work package for a storage action.
+   * Shared by `milestoneClean` and `milestoneDrop`; never touches Sessions.
+   * @param {Project} project
+   * @param {unknown} wp
+   * @returns {Promise<{issue: any, key: string, spot: {path: string, relPath: string}, target: string | null}>}
+   */
+  async worktreeTarget(project, wp) {
+    const board = await this.board(project)
+    const { snapshot, issue } = findWorkPackage(board, typeof wp === 'string' ? wp.trim() : '')
+    const spot = this.worktreePathFor(project, workPackageSlug(issue.wp))
+    const key = `${snapshot.repo}#${snapshot.number}:${issue.wp}`
+    if (!existsSync(spot.path)) return { issue, key, spot, target: null }
+    const stat0 = await lstat(spot.path)
+    if (stat0.isSymbolicLink()) throw new BoardError('invalid_input', `${spot.relPath} is a symbolic link`)
+    const root = this.worktreeRootFor(project)
+    const realRoot = await realpath(root.abs)
+    const realTarget = await realpath(spot.path)
+    if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${sep}`)) {
+      throw new BoardError('invalid_input', `${spot.relPath} is outside the worktree root`)
+    }
+    return { issue, key, spot, target: realTarget }
+  }
+
+  /**
+   * Storage action A: delete ignored and untracked files inside one worktree
+   * (`git clean -xdf`). The checkout, the branch, the Sessions and the binding
+   * are all untouched, so nothing has to be migrated. Refuses a dirty tree.
+   * @param {Project} project
+   * @param {{wp?: unknown, dryRun?: unknown}} input
+   */
+  async milestoneClean(project, input = {}) {
+    const { issue, key, spot, target } = await this.worktreeTarget(project, input.wp)
+    const base = { wp: issue.wp, key, path: spot.path, relPath: spot.relPath, exists: target !== null }
+    if (target === null) return { ...base, cleaned: false, blocked: [] }
+    const info = await inspectWorktree({ repoPath: project.path, worktreePath: target })
+    const blocked = []
+    if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
+    if (info.statusOk !== true) blocked.push({ code: 'unreadable', message: `cannot read the status of ${spot.relPath}` })
+    else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
+    const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, blocked }
+    if (blocked.length > 0 || input.dryRun === true) return { ...plan, executed: false }
+    const result = await cleanWorktree({ repoPath: project.path, worktreePath: target })
+    this.ctx?.logger?.info?.(`task-board: cleaned ${spot.relPath} (${result.ignoredFiles ?? '?'} ignored entries)`)
+    return { ...plan, executed: true, cleaned: true }
+  }
+
+  /**
+   * Storage action B: delete the worktree directory itself, **without migrating
+   * any Session**. The branch, the board binding and every Session log are left
+   * alone; Sessions whose working directory was there will point at a path that
+   * no longer exists. Refuses a dirty tree and never uses `--force`.
+   * @param {Project} project
+   * @param {{wp?: unknown, dryRun?: unknown, expectedPath?: unknown}} input
+   */
+  async milestoneDrop(project, input = {}) {
+    const { issue, key, spot, target } = await this.worktreeTarget(project, input.wp)
+    const base = { wp: issue.wp, key, path: spot.path, relPath: spot.relPath, exists: target !== null }
+    if (target === null) return { ...base, removed: false, blocked: [] }
+    const info = await inspectWorktree({ repoPath: project.path, worktreePath: target })
+    const blocked = []
+    if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
+    if (info.statusOk !== true) blocked.push({ code: 'unreadable', message: `cannot read the status of ${spot.relPath}` })
+    else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
+    const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, blocked }
+    if (blocked.length > 0 || input.dryRun === true) return { ...plan, executed: false }
+    const expected = typeof input.expectedPath === 'string' ? input.expectedPath : ''
+    if (expected !== '' && expected !== target) {
+      throw new BoardError('invalid_input', 'the worktree changed since the plan; reopen the dialog')
+    }
+    const release = await this.lockWorktree(target)
+    try {
+      await removeWorktree({ repoPath: project.path, worktreePath: target })
+      try { await pruneWorktrees({ repoPath: project.path }) } catch { /* metadata only */ }
+      this.ctx?.logger?.info?.(`task-board: dropped worktree ${spot.relPath} without migrating Sessions`)
+      return { ...plan, executed: true, removed: true, sessionsUntouched: true, bindingKept: true }
+    } finally {
+      release()
+    }
   }
 
   /**

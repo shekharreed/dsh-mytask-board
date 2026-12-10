@@ -975,3 +975,70 @@ test('reclaimPlan trusts a cached projection and reads no root Session logs', as
     await rm(fx.dir, { recursive: true, force: true })
   }
 })
+
+test('milestoneClean: drops ignored files, keeps the checkout, the Sessions and the binding', async () => {
+  const fx = await reclaimFixture()
+  try {
+    await mkdir(join(fx.worktree, '.dsh', 'cache'), { recursive: true })
+    await writeFile(join(fx.worktree, '.dsh', 'cache', 'blob.bin'), 'cache')
+    const before = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    const plan = await fx.service.milestoneClean(fx.project, { wp: 'AL1-A', dryRun: true })
+    assert.deepEqual(plan.blocked, [])
+    assert.equal(plan.executed, false)
+    assert.ok(existsSync(join(fx.worktree, '.dsh', 'cache', 'blob.bin')), 'a dry run deletes nothing')
+
+    const result = await fx.service.milestoneClean(fx.project, { wp: 'AL1-A' })
+    assert.equal(result.executed, true)
+    assert.equal(result.cleaned, true)
+    assert.equal(existsSync(join(fx.worktree, '.dsh', 'cache')), false, 'the ignored directory is gone')
+    assert.ok(existsSync(join(fx.worktree, 'a.txt')), 'the tracked checkout survives')
+    const after = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(after.revision, before.revision, 'no board write')
+    assert.equal(after.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-bound')
+    assert.equal(fx.directories.get('session-bound'), undefined, 'no Session is moved')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneDrop: removes the directory and deliberately leaves every Session alone', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const before = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    const plan = await fx.service.milestoneDrop(fx.project, { wp: 'AL1-A', dryRun: true })
+    assert.deepEqual(plan.blocked, [])
+    assert.equal(plan.executed, false)
+    assert.ok(existsSync(fx.worktree))
+
+    const result = await fx.service.milestoneDrop(fx.project, { wp: 'AL1-A', expectedPath: plan.path })
+    assert.equal(result.executed, true, JSON.stringify(result.blocked))
+    assert.equal(result.removed, true)
+    assert.equal(existsSync(fx.worktree), false)
+    assert.equal(fx.directories.get('session-bound'), undefined, 'no Session is moved')
+    assert.equal(fx.directories.get('session-unbound'), undefined, 'no Session is moved')
+    const after = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(after.revision, before.revision, 'no board write')
+    assert.equal(after.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-bound', 'the binding is kept')
+    assert.ok(fx.git.run('rev-parse', '--verify', '-q', 'refs/heads/wp/al1-a'), 'the branch is kept')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('storage actions refuse a dirty worktree and leave it in place', async () => {
+  const fx = await reclaimFixture({ dirty: true })
+  try {
+    for (const run of [
+      () => fx.service.milestoneClean(fx.project, { wp: 'AL1-A' }),
+      () => fx.service.milestoneDrop(fx.project, { wp: 'AL1-A' }),
+    ]) {
+      const result = await run()
+      assert.equal(result.executed, false)
+      assert.ok(result.blocked.some((item) => item.code === 'dirty'))
+    }
+    assert.ok(existsSync(fx.worktree))
+    assert.ok(existsSync(join(fx.worktree, 'a.txt')))
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})

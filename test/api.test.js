@@ -138,3 +138,28 @@ test('POST /api/task-board/action dispatches milestone.reclaim', async () => {
   assert.equal(calls[0].payload.removeBranch, false)
   assert.equal(calls[0].payload.expectedPath, '/tmp/wt')
 })
+
+test('POST /api/task-board/action dispatches the two storage actions', async () => {
+  const calls = []
+  const routes = harness({
+    resolveById: () => project,
+    milestoneClean: async (_project, payload) => { calls.push(['clean', payload]); return { wp: payload.wp, executed: payload.dryRun !== true } },
+    milestoneDrop: async (_project, payload) => { calls.push(['drop', payload]); return { wp: payload.wp, executed: payload.dryRun !== true } },
+  })
+  const route = routes.get('/api/task-board/action')
+  const post = async (body) => route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: 'ws-1', ...body }),
+  }))
+  const clean = await (await post({ action: 'milestone.clean', payload: { wp: 'AL1-A', dryRun: true } })).json()
+  const drop = await (await post({ action: 'milestone.drop', payload: { wp: 'AL1-A', dryRun: false, expectedPath: '/tmp/wt' } })).json()
+  assert.equal(clean.ok, true)
+  assert.equal(clean.executed, false)
+  assert.equal(drop.ok, true)
+  assert.equal(drop.executed, true)
+  assert.deepEqual(calls[0], ['clean', { wp: 'AL1-A', dryRun: true }])
+  assert.equal(calls[1][1].wp, 'AL1-A')
+  assert.equal(calls[1][1].dryRun, false)
+  assert.equal(calls[1][1].expectedPath, '/tmp/wt')
+})
