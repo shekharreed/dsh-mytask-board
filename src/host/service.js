@@ -95,7 +95,7 @@ const WORK_PACKAGE_TITLE = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+ · /
 const STALE_SESSION_MS = 60 * 60 * 1000
 
 /** Cap on Session logs read by one reclaim plan; a defensive limit, not a policy. */
-const MAX_SESSION_LOGS = 200
+const MAX_SESSION_LOGS = 2000
 
 export class TaskBoardService {
   /**
