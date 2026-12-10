@@ -436,9 +436,11 @@ export class TaskBoardService {
 
   /**
    * Sessions whose live or persisted working directory is inside one directory.
-   * A Session created by the board starts at the workspace root and is moved
-   * into a worktree, so a root-level projection still needs the log to answer
-   * "was it moved?" — that read is cached per call and capped.
+   * A known working directory (live handle or cached projection) is authoritative
+   * — it is folded from the same `workspace-root/change` events the log holds —
+   * so only a Session with neither needs its log read. That keeps a workspace
+   * with hundreds of Sessions from decompressing every log for a download-sized
+   * check.
    * @param {Project} project
    * @param {any} board
    * @param {string} dirPath absolute, real path
@@ -482,7 +484,11 @@ export class TaskBoardService {
       const live = this.sessionDirectory(sessionId)
       const projected = this.projectedDirectory(sessionId, header)
       const cheap = live ?? projected
-      if (cheap !== undefined && cheap !== project.path) {
+      // A known working directory is authoritative: the projection is folded
+      // from the same `workspace-root/change` events the log carries. Only a
+      // Session with no live handle and no cached projection needs its log,
+      // which is what keeps a large workspace from decompressing every log.
+      if (cheap !== undefined) {
         if (!isInside(cheap)) continue
         const facts = await readLog(sessionId)
         inside.push({
@@ -492,7 +498,7 @@ export class TaskBoardService {
         continue
       }
       const facts = await readLog(sessionId)
-      const cwd = facts?.cwd ?? cheap ?? (typeof header?.cwd === 'string' ? header.cwd : undefined)
+      const cwd = facts?.cwd ?? (typeof header?.cwd === 'string' ? header.cwd : undefined)
       if (cwd === undefined) {
         if (boundBy.has(sessionId)) unknown.push(sessionId)
         else partial = true

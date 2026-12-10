@@ -28,6 +28,8 @@ async function fixture() {
   let blank = false
   const headers = new Map([['session-1', { id: 'session-1', cwd: dir, createdAt: Date.now() }]])
   const events = new Map()
+  const projections = new Map()
+  let logReads = 0
   let failMove = false
   let failDetach = false
   let failAttach = false
@@ -71,7 +73,7 @@ async function fixture() {
         return {
           getListMetadata: () => ({ blank, lastPromptAt: blank ? null : 1 }),
           listSessions: async () => [...headers.values()].map((header) => ({ header })),
-          readSession: async (id) => ({ events: events.get(id) ?? [] }),
+          readSession: async (id) => { logReads += 1; return { events: events.get(id) ?? [] } },
         }
       }
       if (name === 'sessionController') {
@@ -90,6 +92,17 @@ async function fixture() {
       if (name === 'sessionTitle') {
         return { rename: (target, title) => { renamed.push({ id: target.id, title }); return { title } } }
       }
+      if (name === 'sessionProjectionCache') {
+        return {
+          cachedSnapshot(header, keys) {
+            const cwd = projections.get(header.id)
+            if (cwd === undefined) return undefined
+            const values = {}
+            for (const key of keys ?? []) if (key === 'workingDirectory') values.workingDirectory = cwd
+            return { asOfSeq: 0, values }
+          },
+        }
+      }
       return undefined
     },
   }
@@ -100,6 +113,8 @@ async function fixture() {
     dir, store, service, project, session, created, attached, detached, requests, renamed, workspace, directories, moved,
     setBlank: (value) => { blank = value },
     setHeader: (id, header) => { headers.set(id, header) },
+    setProjection: (id, cwd) => { projections.set(id, cwd) },
+    getLogReads: () => logReads,
     setEvents: (id, list) => { events.set(id, list) },
     setFailMove: (value) => { failMove = value },
     setFailDetach: (value) => { failDetach = value },
@@ -933,6 +948,29 @@ test('milestoneReclaim: a second run is a no-op', async () => {
     assert.equal(second.executed, false)
     const after = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
     assert.equal(after.revision, before.revision)
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+
+test('reclaimPlan trusts a cached projection and reads no root Session logs', async () => {
+  const fx = await reclaimFixture()
+  try {
+    // A big workspace: 40 Sessions whose working directory is the workspace root.
+    for (let index = 0; index < 40; index += 1) {
+      const id = `root-${index}`
+      fx.setHeader(id, { id, cwd: fx.dir, createdAt: Date.now() - 7_200e3 })
+      fx.setProjection(id, fx.dir)
+    }
+    // The three Sessions inside the worktree are known from their projections.
+    for (const id of ['session-bound', 'session-unbound', 'session-blank']) fx.setProjection(id, fx.worktree)
+    const before = fx.getLogReads()
+    const plan = await fx.service.reclaimPlan(fx.project, { wp: 'AL1-A' })
+    const reads = fx.getLogReads() - before
+    assert.deepEqual(plan.blocked, [])
+    assert.equal(plan.plan.sessions.length, 3)
+    assert.ok(reads <= 3, `root Sessions must not be read (${reads} log reads for 43 Sessions)`)
   } finally {
     await rm(fx.dir, { recursive: true, force: true })
   }

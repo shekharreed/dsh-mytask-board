@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Reclaim no longer decompresses every Session log.** A working directory known from the live handle or from the cached projection is authoritative, so only Sessions with neither are read; the previous rule also re-read every Session that sat at the workspace root, which hit the 200-log safety cap on a 278-Session workspace and refused a valid reclaim with `too-many-sessions`. On the current workspace all 278 Sessions have a `workingDirectory` projection and only 6 are inside a worktree, so a plan now reads 6 logs instead of 278.
+
 - **`开工` reuses the stored Session after a restart.** The reuse test required a loaded Agent, and a restart leaves every Session stored but cold, so each start created a second Session and rewrote the binding; the first one stayed in the Workspace as New Session fodder. `reuseBoundSession` now accepts a persisted Session, moves it to the worktree when needed, and never abandons a Session that already has turns — a failed move opens it where it is and reports a warning.
 - **Stale blank Work-package Sessions are detached at startup.** DSH's New Session reuses the first blank Workspace member, and every board Session's header cwd is the Workspace root, so a leftover blank WP Session was what a user's "new conversation" silently became — carrying that work package's brief draft. Sessions that are blank, unbound, and titled `<WP-ID> · …`, older than an hour, are detached; bound, opened and untitled Sessions are untouched.
 - **Session titles no longer repeat the id.** `[WP] AL1-SQL-00b · …` rendered as `AL1-SQL-00b · AL1-SQL-00b · …` in the sidebar; the id prefix is stripped before the board's own prefix is added.

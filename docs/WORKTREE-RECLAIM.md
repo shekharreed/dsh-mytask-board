@@ -358,7 +358,7 @@ async sessionsInDirectory(project, board, dirPath)
 
 1. `headers = await this.sessionHeaders()`；从 `board.milestoneSessions` 反查 `boundBySession`。
 2. 逐个会话求"当前 cwd"，顺序：`sessionDirectory(id)`（live）→ `projectionCache.cachedSnapshot(header, ['workingDirectory'])` → 会话日志里最后一条 `workspace-root/change` → `header.cwd`。
-3. 日志读取做请求内缓存（`Map<sessionId, {cwd, turns}>`），只在 live 与投影都拿不到时读；总数上限 `MAX_LOG_READS = 200`，超过 → `blocked: too-many-sessions`（防御性）。
+3. **已知的 cwd 即权威**：live 或投影有值就直接用，不再读日志（投影与日志折的是同一批 `workspace-root/change` 事件）。只有 live 与投影都没有的会话才读日志；日志读取做请求内缓存（`Map<sessionId, {cwd, turns}>`），总数上限 `MAX_SESSION_LOGS = 200`，超过 → `blocked: too-many-sessions`（防御性，正常永不触发）。
 4. 只保留 `cwd === dirPath || cwd.startsWith(dirPath + '/')` 的会话。
 5. `turns` 从同一份日志缓存取（`turn/start` 计数）；`blank = turns === 0`。
 6. **绑定会话**如果 cwd 无法确定（live/投影/日志都失败）→ 记入 `unknown`，由 plan 转成 `blocked: session-unknown`；未绑定会话的 unknown 只记 `partial:true`（不阻塞，见 §13 风险表）。
