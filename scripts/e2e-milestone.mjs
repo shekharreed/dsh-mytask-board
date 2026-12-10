@@ -140,7 +140,9 @@ try {
       sessionQuery: {
         getListMetadata: () => ({ blank: false }),
         listSessions: async () => [...persisted].map((id) => ({ header: { id, cwd: dirs.get(id) ?? repoPath, createdAt: Date.now() } })),
-        readSession: async () => ({ events: [] }),
+        // A stored Session records every directory change; the reclaim plan reads
+        // these when the Agent is not loaded.
+        readSession: async (id) => ({ events: [{ type: 'workspace-root/change', data: { cwd: dirs.get(id) ?? repoPath } }] }),
       },
       sessionProjectionCache: undefined,
     })[name],
@@ -273,6 +275,27 @@ try {
 
   const manual = await service.milestoneClaim(project, { wp: 'E2E-A-02', worktree: false })
   check('without worktree:true it only returns commands', manual.automated === false && manual.commands.length > 0)
+
+  // ---- 7. explicit reclaim: migrate the Session, remove the worktree, keep the branch
+  const worktreePathForReclaim = started.worktree.path
+  const reclaimPlan = await service.reclaimPlan(project, { wp: 'E2E-A-01' })
+  check('the reclaim plan reports the worktree and its Sessions',
+    reclaimPlan.exists === true && reclaimPlan.plan.worktree.registered === true && reclaimPlan.plan.sessions.length >= 1,
+    JSON.stringify((reclaimPlan.blocked ?? []).map((item) => item.code)))
+  const reclaimDry = await service.milestoneReclaim(project, { wp: 'E2E-A-01', dryRun: true })
+  check('a dry run reclaim writes nothing',
+    reclaimDry.executed === false && existsSync(worktreePathForReclaim) === true)
+  const reclaimed = await service.milestoneReclaim(project, { wp: 'E2E-A-01', allowUnmerged: true })
+  check('reclaim removes the worktree', reclaimed.executed === true && existsSync(worktreePathForReclaim) === false,
+    JSON.stringify(reclaimed.blocked ?? []))
+  check('reclaim moves the Session out of the worktree', dirs.get(reclaimed.sessionId ?? started.sessionId) === repoPath,
+    dirs.get(started.sessionId))
+  check('reclaim keeps the branch by default', gitOrNull(repoPath, 'rev-parse', '--verify', 'wp/e2e-a-01') !== null)
+  const afterReclaim = await service.state(project)
+  check('reclaim clears the binding of a blank Session',
+    afterReclaim.milestoneSessions[`${repo}#${milestoneNumber}:E2E-A-01`] === undefined)
+  const repeated = await service.milestoneReclaim(project, { wp: 'E2E-A-01' })
+  check('a second reclaim is a no-op', repeated.exists === false && repeated.executed === false)
 
   console.log(`\n${failures === 0 ? 'ALL PASS' : `${failures} FAILED`}`)
 } catch (error) {

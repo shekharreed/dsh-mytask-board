@@ -14,6 +14,7 @@ A per-workspace task board for **DeepSeek Harness**. Tasks carry a status, tags,
 - **Safe concurrent writes** — atomic writes with `fsync` before rename, a cross-process file lock, a monotonic `revision`, and per-document SHA-256 etags.
 - **Web GUI** — status columns, search / tag / sort filters, a detail drawer with document autosave, a permanent header entry to the panel, a remembered tab (board / capability map / milestone), a session chip, and a post-turn row whose actions follow the task status.
 - **Milestone execution plan** — link a GitHub milestone, read its work packages and `depends`, and let an agent write a complete local execution order once (`milestone_plan`). The Milestone tab shows 执行计划 / 按依赖自动 / 按 Epic views, dependency and unlock chips, a deterministic critical-path fallback, and a textarea plan editor; `board.json` stores the plan, while GitHub stays the source for issue state. The `milestone_sync` tool runs the same GitHub refresh as the tab's Sync, so an agent can close a stale cache without a UI click.
+- **Explicit worktree reclaim** — an applied work package's `▾ 更多` menu offers `回收工作区…`: a dry-run plan (registered, clean, branch merged), then migrate the Sessions out, `git worktree remove` without `--force`, detach blank bindings, and prune. Branches are kept unless asked. See [`docs/WORKTREE-RECLAIM.md`](docs/WORKTREE-RECLAIM.md).
 - **Optional capability map** — link a project-relative HTML file and view it in a sandboxed tab.
 
 ## Requirements

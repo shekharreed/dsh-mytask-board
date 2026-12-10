@@ -107,3 +107,34 @@ test('POST /api/task-board/action dispatches session.attach', async () => {
   assert.equal(calls.length, 1)
   assert.equal(calls[0].id, 'T-0001')
 })
+
+test('POST /api/task-board/action dispatches milestone.reclaim', async () => {
+  const calls = []
+  const routes = harness({
+    resolveById: () => project,
+    milestoneReclaim: async (targetProject, payload) => {
+      calls.push({ targetProject, payload })
+      return { wp: payload.wp, exists: true, executed: payload.dryRun !== true, blocked: [] }
+    },
+  })
+  const route = routes.get('/api/task-board/action')
+  const response = await route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      workspaceId: 'ws-1',
+      action: 'milestone.reclaim',
+      payload: { wp: 'AL1-A', dryRun: true, allowUnmerged: true, removeBranch: false, expectedPath: '/tmp/wt' },
+    }),
+  }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.ok, true)
+  assert.equal(body.executed, false)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].payload.wp, 'AL1-A')
+  assert.equal(calls[0].payload.dryRun, true)
+  assert.equal(calls[0].payload.allowUnmerged, true)
+  assert.equal(calls[0].payload.removeBranch, false)
+  assert.equal(calls[0].payload.expectedPath, '/tmp/wt')
+})

@@ -2,7 +2,7 @@
 
 > 目标：把"开工时建出来的 worktree"变成可**显式回收**的资源。
 > 原则：**不自动删除**；只有用户点、且全部守卫通过才动手；默认不删分支、永不加 `--force`。
-> 状态：设计稿（未实施）。基线：`feat/milestone-tab` @ `0a946c3`。
+> 状态：**已实施（P1–P3）**。基线：`feat/milestone-tab` @ `0a946c3`；实现提交见 `git log -- docs/WORKTREE-RECLAIM.md`。
 
 ## 0. 一句话
 
@@ -167,7 +167,7 @@ G3/G4/G5 的检查全部只读；`git worktree list`、`status`、`rev-list` 都
                   "ahead": 0, "merged": true, "unmergedSample": [] },
     "sessions": [ { "sessionId": "session-…", "bound": true, "turns": 12, "action": "move" },
                   { "sessionId": "session-…", "bound": false, "turns": 16, "action": "move" },
-                  { "sessionId": "session-…", "bound": false, "turns": 0, "action": "detach" } ],
+                  { "sessionId": "session-…", "bound": false, "turns": 0, "action": "move-detach" } ],
     "binding": "keep",            // keep | clear
     "branch": "keep"              // keep | delete
   },
@@ -401,7 +401,7 @@ plan 结构（与 §8 的响应一致）：
   blocked: [...] }
 ```
 
-`action` 取值：`move`（有轮次，或空白但需要先搬出）、`detach`（空白，删树后摘成员）、`leave`（subagent）。
+`action` 取值：`move`（有轮次，迁移到工作区根并保留绑定）、`move-detach`（空白，迁移到根后摘成员、清绑定）、`leave`（subagent，不迁移）。执行器对所有非 `leave` 的项先迁移，删树后只对 `move-detach` 做 detach/清绑定。
 
 ### 17.4 `milestoneReclaim(project, input)`（执行）
 
@@ -415,7 +415,7 @@ try {
   if (!fresh.registered || fresh.dirtyCount > 0) return { ...plan, executed: false, blocked: [recheck] }
 
   const moved = [], failed = []
-  for (const s of plan.plan.sessions.filter(x => x.action === 'move')) {
+  for (const s of plan.plan.sessions.filter(x => x.action !== 'leave')) {
     if (await this.moveSession(s.sessionId, project.path)) moved.push(s.sessionId)
     else failed.push(s.sessionId)
   }
@@ -424,7 +424,7 @@ try {
   await removeWorktree({ repoPath: project.path, worktreePath: plan.path })              // 唯一不可逆
 
   const detached = []
-  for (const s of plan.plan.sessions.filter(x => x.action === 'detach')) {
+  for (const s of plan.plan.sessions.filter(x => x.action === 'move-detach')) {
     if (await this.detachFromWorkspace(project, s.sessionId)) detached.push(s.sessionId)
   }
   if (plan.plan.binding === 'clear') await this.clearBinding(project, key)               // 唯一 board 写入

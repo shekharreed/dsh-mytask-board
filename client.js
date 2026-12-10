@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
         milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'done',
         milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
-        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneNeedsResync: 'This snapshot predates design-branch derivation — sync again before starting.', worktreeDir: 'Worktree directory', milestoneSessionOpened: 'Session opened', milestoneSessionReused: 'reused', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneViewSession: 'View session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied', milestonePlanTitle: 'Execution plan', milestonePlanStored: 'Saved plan', milestoneAutoTitle: 'Automatic dependency order', milestonePlanAi: 'AI', milestonePlanHuman: 'Manual', milestonePlanNone: 'No plan yet; showing the automatic dependency order.', milestonePlanInvalid: 'Plan is no longer valid; showing the automatic order', milestonePlanStale: 'Plan needs updating', milestoneEditOrder: 'Edit order', milestoneRestoreAuto: 'Use automatic order', milestoneFillAuto: 'Fill with automatic order', milestoneSavePlan: 'Save order', milestonePlanSaved: 'Execution plan saved.', milestonePlanCleared: 'Automatic order restored.', milestonePlanSaveFailed: 'Could not save the order.', milestonePlanEmpty: 'The order is empty.', milestonePlanUnknown: 'Unknown WP', milestonePlanDuplicate: 'Duplicate WP', milestonePlanMissing: 'Missing WP', milestonePlanViolation: 'Dependency order violation', milestonePlanNote: 'Why this order (optional)', milestonePlanHint: 'One WP per line, in execution order. The board rejects unknown/duplicate/missing WPs and dependency violations.', milestoneDepends: 'Depends', milestoneUnlocks: 'Unlocks', milestoneNoDepends: 'none', milestoneNoUnlocks: 'none', milestoneExternal: 'external', milestoneCycle: 'dependency cycle', milestoneNow: 'Start here', milestoneNoReady: 'Nothing ready', milestonePlanView: 'Plan', milestoneAutoView: 'Auto order', milestoneEpicView: 'By Epic', milestoneDepBlocked: 'dependency-blocked', milestoneGateBlocked: 'gate-blocked', milestoneStaleHint: 'The cache is stale; sync before relying on gates.', milestoneGateHint: 'If the gates are already checked on GitHub, sync the cache first.', milestonePlanOrderLabel: 'Order', milestoneShowDone: 'Show done', milestoneNoClause: 'contract missing',
+        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneNeedsResync: 'This snapshot predates design-branch derivation — sync again before starting.', worktreeDir: 'Worktree directory', milestoneSessionOpened: 'Session opened', milestoneSessionReused: 'reused', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneViewSession: 'View session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied', milestonePlanTitle: 'Execution plan', milestonePlanStored: 'Saved plan', milestoneAutoTitle: 'Automatic dependency order', milestonePlanAi: 'AI', milestonePlanHuman: 'Manual', milestonePlanNone: 'No plan yet; showing the automatic dependency order.', milestonePlanInvalid: 'Plan is no longer valid; showing the automatic order', milestonePlanStale: 'Plan needs updating', milestoneEditOrder: 'Edit order', milestoneRestoreAuto: 'Use automatic order', milestoneFillAuto: 'Fill with automatic order', milestoneSavePlan: 'Save order', milestonePlanSaved: 'Execution plan saved.', milestonePlanCleared: 'Automatic order restored.', milestonePlanSaveFailed: 'Could not save the order.', milestonePlanEmpty: 'The order is empty.', milestonePlanUnknown: 'Unknown WP', milestonePlanDuplicate: 'Duplicate WP', milestonePlanMissing: 'Missing WP', milestonePlanViolation: 'Dependency order violation', milestonePlanNote: 'Why this order (optional)', milestonePlanHint: 'One WP per line, in execution order. The board rejects unknown/duplicate/missing WPs and dependency violations.', milestoneDepends: 'Depends', milestoneUnlocks: 'Unlocks', milestoneNoDepends: 'none', milestoneNoUnlocks: 'none', milestoneExternal: 'external', milestoneCycle: 'dependency cycle', milestoneNow: 'Start here', milestoneNoReady: 'Nothing ready', milestonePlanView: 'Plan', milestoneAutoView: 'Auto order', milestoneEpicView: 'By Epic', milestoneDepBlocked: 'dependency-blocked', milestoneGateBlocked: 'gate-blocked', milestoneStaleHint: 'The cache is stale; sync before relying on gates.', milestoneGateHint: 'If the gates are already checked on GitHub, sync the cache first.', milestonePlanOrderLabel: 'Order', milestoneShowDone: 'Show done', 'milestoneReclaim': 'Reclaim worktree…', milestoneReclaimPath: 'Path', milestoneReclaimMerged: 'Merged into {base}', milestoneReclaimUnmerged: '{n} unmerged commit(s)', milestoneReclaimSessions: 'Moves {moved} session(s), clears {blank} blank one(s)', milestoneReclaimIgnored: 'Removes {n} ignored file(s)', milestoneReclaimForce: 'Reclaim anyway (branch and commits kept)', milestoneReclaimBranch: 'Delete branch {branch} after reclaim', milestoneReclaimConfirm: 'Reclaim', milestoneReclaimDone: 'Worktree reclaimed', milestoneReclaimBlocked: 'Cannot reclaim', milestoneNoClause: 'contract missing',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
         milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
         milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已完成',
         milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
-        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneNeedsResync: '当前快照早于“设计分支自动派生”，请重新同步后再开工。', worktreeDir: '工作区目录', milestoneSessionOpened: '会话已打开', milestoneSessionReused: '复用已有会话', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneViewSession: '查看会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制', milestonePlanTitle: '执行计划', milestonePlanStored: '已保存计划', milestoneAutoTitle: '按依赖自动排序', milestonePlanAi: 'AI', milestonePlanHuman: '手动', milestonePlanNone: '还没有执行计划，当前按依赖自动排序。', milestonePlanInvalid: '计划已失效，当前按依赖自动排序', milestonePlanStale: '计划需要更新', milestoneEditOrder: '编辑顺序', milestoneRestoreAuto: '恢复自动顺序', milestoneFillAuto: '填入自动顺序', milestoneSavePlan: '保存顺序', milestonePlanSaved: '执行计划已保存。', milestonePlanCleared: '已恢复自动顺序。', milestonePlanSaveFailed: '保存顺序失败。', milestonePlanEmpty: '顺序为空。', milestonePlanUnknown: '未知 WP', milestonePlanDuplicate: '重复的 WP', milestonePlanMissing: '缺少 WP', milestonePlanViolation: '依赖顺序冲突', milestonePlanNote: '排序理由（可选）', milestonePlanHint: '每行一个 WP，按执行顺序。看板会拒绝未知/重复/缺失的 WP 和依赖顺序冲突。', milestoneDepends: '依赖', milestoneUnlocks: '解锁', milestoneNoDepends: '无', milestoneNoUnlocks: '无', milestoneExternal: '外部', milestoneCycle: '依赖成环', milestoneNow: '现在可开工', milestoneNoReady: '暂无可开工', milestonePlanView: '执行计划', milestoneAutoView: '按依赖自动', milestoneEpicView: '按 Epic', milestoneDepBlocked: '有依赖未完成', milestoneGateBlocked: '有门禁未勾选', milestoneStaleHint: '缓存已过期；先同步再判断门禁。', milestoneGateHint: '如果 GitHub 上已勾选门禁，先同步缓存。', milestonePlanOrderLabel: '顺序', milestoneShowDone: '显示已完成', milestoneNoClause: '契约缺失',
+        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneNeedsResync: '当前快照早于“设计分支自动派生”，请重新同步后再开工。', worktreeDir: '工作区目录', milestoneSessionOpened: '会话已打开', milestoneSessionReused: '复用已有会话', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneViewSession: '查看会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制', milestonePlanTitle: '执行计划', milestonePlanStored: '已保存计划', milestoneAutoTitle: '按依赖自动排序', milestonePlanAi: 'AI', milestonePlanHuman: '手动', milestonePlanNone: '还没有执行计划，当前按依赖自动排序。', milestonePlanInvalid: '计划已失效，当前按依赖自动排序', milestonePlanStale: '计划需要更新', milestoneEditOrder: '编辑顺序', milestoneRestoreAuto: '恢复自动顺序', milestoneFillAuto: '填入自动顺序', milestoneSavePlan: '保存顺序', milestonePlanSaved: '执行计划已保存。', milestonePlanCleared: '已恢复自动顺序。', milestonePlanSaveFailed: '保存顺序失败。', milestonePlanEmpty: '顺序为空。', milestonePlanUnknown: '未知 WP', milestonePlanDuplicate: '重复的 WP', milestonePlanMissing: '缺少 WP', milestonePlanViolation: '依赖顺序冲突', milestonePlanNote: '排序理由（可选）', milestonePlanHint: '每行一个 WP，按执行顺序。看板会拒绝未知/重复/缺失的 WP 和依赖顺序冲突。', milestoneDepends: '依赖', milestoneUnlocks: '解锁', milestoneNoDepends: '无', milestoneNoUnlocks: '无', milestoneExternal: '外部', milestoneCycle: '依赖成环', milestoneNow: '现在可开工', milestoneNoReady: '暂无可开工', milestonePlanView: '执行计划', milestoneAutoView: '按依赖自动', milestoneEpicView: '按 Epic', milestoneDepBlocked: '有依赖未完成', milestoneGateBlocked: '有门禁未勾选', milestoneStaleHint: '缓存已过期；先同步再判断门禁。', milestoneGateHint: '如果 GitHub 上已勾选门禁，先同步缓存。', milestonePlanOrderLabel: '顺序', milestoneShowDone: '显示已完成', 'milestoneReclaim': '回收工作区…', milestoneReclaimPath: '路径', milestoneReclaimMerged: '已并入 {base}', milestoneReclaimUnmerged: '还有 {n} 个未合并提交', milestoneReclaimSessions: '将迁移 {moved} 个会话、清理 {blank} 个空白会话', milestoneReclaimIgnored: '将删除 {n} 个忽略文件', milestoneReclaimForce: '仍要回收（分支与提交保留）', milestoneReclaimBranch: '回收后删除分支 {branch}', milestoneReclaimConfirm: '确认回收', milestoneReclaimDone: '工作区已回收', milestoneReclaimBlocked: '无法回收', milestoneNoClause: '契约缺失',
       },
     }
 
@@ -626,7 +626,7 @@ window.__ModuleLoader__.load({
     }
 
     function MilestoneTab(props) {
-      const { t, milestones, repo, number, busy, error, designCheck, designBusy, designError, milestoneSessions, onRepo, onNumber, onSync, onClear, onCheckDesign, onBrief, onOpenSession, onClaim, onStart, onPlan, showDone: initialShowDone } = props
+      const { t, milestones, repo, number, busy, error, designCheck, designBusy, designError, milestoneSessions, onRepo, onNumber, onSync, onClear, onCheckDesign, onBrief, onOpenSession, onClaim, onStart, onPlan, showDone: initialShowDone, workspaceId, onReload, onToast } = props
       const [selected, setSelected] = useState('')
       const [filter, setFilter] = useState('all')
       const [search, setSearch] = useState('')
@@ -645,6 +645,7 @@ window.__ModuleLoader__.load({
       const [editor, setEditor] = useState(null)
       const [planBusy, setPlanBusy] = useState(false)
       const [planError, setPlanError] = useState('')
+      const [reclaim, setReclaim] = useState(null)
       useEffect(() => { rememberMilestoneMode(orderMode) }, [orderMode])
 
       const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
@@ -961,6 +962,72 @@ window.__ModuleLoader__.load({
             ? h(ActionButton, { onClick: () => { void restoreAuto(editorItem) }, disabled: planBusy }, t('milestoneRestoreAuto'))
             : null))
 
+      const openReclaim = async (wp) => {
+        setMenuWp('')
+        setReclaim({ wp: wp.wp, plan: null, busy: true, error: '', unmerged: false, removeBranch: false })
+        try {
+          const body = await apiAction(workspaceId, 'milestone.reclaim', { wp: wp.wp, dryRun: true })
+          setReclaim((current) => (current === null || current.wp !== wp.wp ? current : { ...current, plan: body, busy: false }))
+        } catch (reason) {
+          setReclaim((current) => (current === null ? current : { ...current, busy: false, error: reason?.message ?? t('actionFailed') }))
+        }
+      }
+      const runReclaim = async () => {
+        if (reclaim === null || reclaim.plan === null) return
+        setReclaim((current) => (current === null ? current : { ...current, busy: true, error: '' }))
+        try {
+          const body = await apiAction(workspaceId, 'milestone.reclaim', {
+            wp: reclaim.wp,
+            dryRun: false,
+            expectedPath: reclaim.plan.path,
+            allowUnmerged: reclaim.unmerged === true,
+            removeBranch: reclaim.removeBranch === true,
+          })
+          if (body.executed !== true) {
+            setReclaim((current) => (current === null ? current : { ...current, busy: false, plan: body, error: body.blocked?.[0]?.message ?? '' }))
+            return
+          }
+          setReclaim(null)
+          if (typeof onToast === 'function') onToast(t('milestoneReclaimDone'))
+          if (typeof onReload === 'function') onReload()
+        } catch (reason) {
+          setReclaim((current) => (current === null ? current : { ...current, busy: false, error: reason?.message ?? t('actionFailed') }))
+        }
+      }
+      const reclaimView = reclaim === null ? null : (() => {
+        const plan = reclaim.plan
+        const wt = plan?.plan?.worktree ?? null
+        const sessions = plan?.plan?.sessions ?? []
+        const blocked = plan?.blocked ?? []
+        const movable = sessions.filter((item) => item.action !== 'leave')
+        const blankish = sessions.filter((item) => item.action === 'move-detach')
+        const unmerged = blocked.some((item) => item.code === 'unmerged')
+        const canRun = reclaim.busy !== true && plan !== null && blocked.length === 0 && (!unmerged || reclaim.unmerged === true)
+        return h('div', { style: { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: '16px' } },
+          h('div', { style: { ...card, width: 'min(640px, 96vw)', maxHeight: '86vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' } },
+            h('div', { style: { fontWeight: 600, fontSize: '15px' } }, `${t('milestoneReclaim')} · ${reclaim.wp}`),
+            plan === null ? h('div', { style: small }, t('saving')) : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+              h('div', { style: { ...small, fontFamily: mono } }, `${t('milestoneReclaimPath')}: ${plan.path}`),
+              wt === null ? null : h('div', { style: small },
+                `${wt.head.branch ?? '(detached)'} · ${wt.merged === true ? t('milestoneReclaimMerged').replace('{base}', wt.base.ref) : t('milestoneReclaimUnmerged').replace('{n}', String(wt.ahead ?? '?'))}`),
+              wt === null || wt.ignoredFiles === null ? null : h('div', { style: small }, t('milestoneReclaimIgnored').replace('{n}', String(wt.ignoredFiles))),
+              h('div', { style: small }, t('milestoneReclaimSessions').replace('{moved}', String(movable.length)).replace('{blank}', String(blankish.length))),
+              sessions.length === 0 ? null : h('div', { style: { ...small, fontFamily: mono, display: 'flex', flexDirection: 'column', gap: '1px' } },
+                sessions.map((item) => h('div', { key: item.sessionId }, `${item.sessionId.slice(0, 12)} · ${item.bound === null ? '-' : 'bound'} · ${item.turns} · ${item.action}`)))),
+            blocked.length === 0 ? null : h('div', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } },
+              `${t('milestoneReclaimBlocked')}: ${blocked.map((item) => `${item.code}${item.message ? ` (${item.message})` : ''}`).join('; ')}`),
+            reclaim.error === '' ? null : h('div', { style: { ...small, color: 'var(--dsw-alias-state-error-primary)' } }, reclaim.error),
+            !unmerged ? null : h('label', { style: { ...row, ...small } },
+              h('input', { type: 'checkbox', checked: reclaim.unmerged === true, onChange: (event) => setReclaim((current) => (current === null ? current : { ...current, unmerged: event.target.checked })) }),
+              t('milestoneReclaimForce')),
+            wt === null || wt.head.branch === null || wt.merged !== true ? null : h('label', { style: { ...row, ...small } },
+              h('input', { type: 'checkbox', checked: reclaim.removeBranch === true, onChange: (event) => setReclaim((current) => (current === null ? current : { ...current, removeBranch: event.target.checked })) }),
+              t('milestoneReclaimBranch').replace('{branch}', wt.head.branch)),
+          h('div', { style: { ...row, justifyContent: 'flex-end', marginTop: '4px' } },
+            h(ActionButton, { onClick: () => setReclaim(null), disabled: reclaim.busy === true }, t('cancel')),
+            h(ActionButton, { primary: true, onClick: () => { void runReclaim() }, disabled: !canRun }, reclaim.busy === true ? t('saving') : t('milestoneReclaimConfirm')))))
+      })()
+
       const cp1Of_row = (wp) => cp1Of(wp)
       const doneBadge = {
         display: 'inline-flex', alignItems: 'center', padding: '0 6px', borderRadius: '9999px',
@@ -1032,7 +1099,8 @@ window.__ModuleLoader__.load({
                 : h(ActionButton, { onClick: () => { setMenuWp(''); onOpenSession(wp) } }, t('milestoneMenuSession')),
               closed ? null : h(ActionButton, { onClick: () => { setMenuWp(''); onClaim(wp) } }, t('milestoneMenuClaim')),
               h(ActionButton, { onClick: () => { void copyBrief(wp) } }, copied === `brief:${wp.wp}` ? t('milestoneCopied') : t('milestoneMenuBrief')),
-              closed ? null : h(ActionButton, { onClick: () => { void copyCommands(wp) } }, copied === `cmd:${wp.wp}` ? t('milestoneCopied') : t('milestoneMenuCommands'))))
+              closed ? null : h(ActionButton, { onClick: () => { void copyCommands(wp) } }, copied === `cmd:${wp.wp}` ? t('milestoneCopied') : t('milestoneMenuCommands')),
+              worktreeState.exists === true ? h(ActionButton, { onClick: () => { void openReclaim(wp) } }, t('milestoneReclaim')) : null))
           : null)
       }
 
@@ -1170,6 +1238,7 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } },
+        reclaimView,
         selector,
         formOpen || milestones.length === 0 ? form : null,
         editorPanel,
@@ -1717,6 +1786,7 @@ window.__ModuleLoader__.load({
 
       const milestonePanel = h(MilestoneTab, {
         t, milestones, repo: msRepo, number: msNumber, busy: msBusy, error: msError,
+        workspaceId, onReload: () => { void load() }, onToast: (text) => setToast(text),
         designCheck, designBusy, designError, milestoneSessions: data?.milestoneSessions ?? {},
         onRepo: setMsRepo, onNumber: setMsNumber,
         onSync: (target) => { void syncMilestone(target) }, onClear: (target) => { void clearMilestoneView(target) },

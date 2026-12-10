@@ -9,6 +9,8 @@
 
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { BoardError } from '../core/board.js'
 
@@ -17,6 +19,8 @@ const TIMEOUT_MS = 120_000
 const MAX_BUFFER = 8 * 1024 * 1024
 const SAFE_REF = /^[A-Za-z0-9._/-]+$/
 const SAFE_BRANCH = /^wp\/[a-z0-9-]+$/
+const DEFAULT_BASE = 'origin/main'
+const MAX_SAMPLE = 10
 
 /** @param {string} value */
 function safeRef(value) {
@@ -80,4 +84,148 @@ export async function createWorktree(input) {
   await git(repoPath, ['worktree', 'add', worktreePath, '-b', branch, base])
   if (mergeRef !== undefined) await git(worktreePath, ['merge', '--no-ff', mergeRef, '--no-edit'])
   return { created: true, branch, path: worktreePath, merged: mergeRef !== undefined }
+}
+
+
+/**
+ * Parse the block format of `git worktree list --porcelain`. Pure, so the
+ * parser is testable without a repository.
+ * @param {string} text
+ * @returns {Array<{path: string, head: string | null, branch: string | null, detached: boolean, locked: boolean, prunable: boolean}>}
+ */
+export function parseWorktreeList(text) {
+  const entries = []
+  let current
+  const push = () => {
+    if (current !== undefined) entries.push(current)
+    current = undefined
+  }
+  for (const raw of String(text).split('\n')) {
+    const line = raw.trimEnd()
+    if (line === '') { push(); continue }
+    const space = line.indexOf(' ')
+    const key = space === -1 ? line : line.slice(0, space)
+    const value = space === -1 ? '' : line.slice(space + 1)
+    if (key === 'worktree') {
+      push()
+      current = { path: value, head: null, branch: null, detached: false, locked: false, prunable: false }
+      continue
+    }
+    if (current === undefined) continue
+    if (key === 'HEAD') current.head = value
+    else if (key === 'branch') {
+      const ref = /^refs\/heads\/(.+)$/.exec(value)
+      current.branch = ref === null ? value : ref[1]
+      current.detached = false
+    } else if (key === 'detached') current.detached = true
+    else if (key === 'locked') current.locked = true
+    else if (key === 'prunable') current.prunable = true
+  }
+  push()
+  return entries
+}
+
+/** @param {string} value @returns {Promise<string>} */
+async function canonicalPath(value) {
+  try { return await realpath(value) } catch { return resolve(value) }
+}
+
+/**
+ * Read-only inspection of one worktree. Dirty and unmerged are not errors —
+ * only a git failure (timeout, missing binary) throws.
+ * @param {{repoPath: string, worktreePath: string, base?: string}} input
+ */
+export async function inspectWorktree(input) {
+  const repoPath = input.repoPath
+  const worktreePath = input.worktreePath
+  const base = typeof input.base === 'string' && input.base !== '' ? input.base : DEFAULT_BASE
+
+  const list = parseWorktreeList(await git(repoPath, ['worktree', 'list', '--porcelain']))
+  const target = await canonicalPath(worktreePath)
+  let entry
+  for (const candidate of list) {
+    if (await canonicalPath(candidate.path) === target) { entry = candidate; break }
+  }
+  const registered = entry !== undefined
+
+  const status = await gitOrNull(worktreePath, ['status', '--porcelain'])
+  const statusOk = status !== null
+  const dirtyLines = (status ?? '').split('\n').filter((line) => line !== '')
+
+  const abbrev = registered ? undefined : await gitOrNull(worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  const detached = entry !== undefined ? entry.detached : (abbrev === null || abbrev === undefined || abbrev.trim() === 'HEAD')
+  const branch = detached
+    ? null
+    : (entry?.branch ?? (typeof abbrev === 'string' ? abbrev.trim() : null))
+  const sha = entry?.head ?? (await gitOrNull(worktreePath, ['rev-parse', 'HEAD']))?.trim() ?? null
+
+  const baseSha = (await gitOrNull(repoPath, ['rev-parse', '--verify', base]))?.trim() ?? null
+  let ahead = null
+  let merged = null
+  let unmergedSample = []
+  if (baseSha !== null && sha !== null) {
+    const counted = await gitOrNull(repoPath, ['rev-list', '--count', `${base}..${sha}`])
+    if (counted !== null) {
+      ahead = Number(counted.trim())
+      merged = Number.isFinite(ahead) ? ahead === 0 : null
+    }
+    if (merged === false) {
+      const log = await gitOrNull(repoPath, ['log', '--oneline', `-${MAX_SAMPLE}`, `${base}..${sha}`])
+      unmergedSample = (log ?? '').split('\n').filter((line) => line !== '')
+    }
+  }
+
+  let ignoredFiles = null
+  const ignored = await gitOrNull(worktreePath, ['status', '--porcelain', '--ignored=matching'])
+  if (ignored !== null) ignoredFiles = ignored.split('\n').filter((line) => line.startsWith('!!')).length
+
+  return {
+    registered,
+    statusOk,
+    clean: statusOk && dirtyLines.length === 0,
+    dirtyCount: dirtyLines.length,
+    dirtySample: dirtyLines.slice(0, MAX_SAMPLE),
+    head: { detached, branch, sha },
+    base: { ref: base, sha: baseSha },
+    ahead,
+    merged,
+    unmergedSample,
+    ignoredFiles,
+    locked: entry?.locked === true,
+    prunable: entry?.prunable === true,
+  }
+}
+
+/**
+ * Remove one worktree. Never forces: a dirty or unregistered worktree is
+ * refused, and the branch is left alone.
+ * @param {{repoPath: string, worktreePath: string}} input
+ */
+export async function removeWorktree(input) {
+  const info = await inspectWorktree({ repoPath: input.repoPath, worktreePath: input.worktreePath })
+  if (info.registered !== true) throw new BoardError('invalid_input', `${input.worktreePath} is not a registered worktree`)
+  await git(input.repoPath, ['worktree', 'remove', input.worktreePath])
+  return { removed: true }
+}
+
+/**
+ * Delete a merged work-package branch. Uses `git branch -d` (never `-D`), so an
+ * unmerged branch is refused by git itself.
+ * @param {{repoPath: string, branch: string}} input
+ */
+export async function deleteMergedBranch(input) {
+  if (typeof input.branch !== 'string' || !SAFE_BRANCH.test(input.branch)) {
+    throw new BoardError('invalid_input', `invalid branch name ${String(input.branch)}`)
+  }
+  await git(input.repoPath, ['branch', '-d', input.branch])
+  return { deleted: true }
+}
+
+/**
+ * Prune worktree metadata for directories that are already gone.
+ * @param {{repoPath: string}} input
+ */
+export async function pruneWorktrees(input) {
+  await git(input.repoPath, ['worktree', 'prune'])
+  return { pruned: true }
 }

@@ -1,6 +1,8 @@
 /** Host store/service integration tests (local modules only). */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -489,6 +491,54 @@ test('reconcileMilestoneSessions repairs blank bindings and detaches only orphan
   }
 })
 
+async function gitify(dir) {
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }
+  const run = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env })
+  run('init', '-q', '-b', 'main')
+  await writeFile(join(dir, '.gitignore'), '.dsh/\n')
+  await writeFile(join(dir, 'a.txt'), 'a')
+  run('add', '-A')
+  run('commit', '-q', '-m', 'init')
+  run('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  return { run, env }
+}
+
+/** A repo with one worktree at the configured path and one linked work package. */
+async function reclaimFixture(options = {}) {
+  const fx = await fixture()
+  const git = await gitify(fx.dir)
+  const worktree = join(fx.dir, '.dsh', 'worktrees', 'al1-a')
+  git.run('worktree', 'add', '-q', worktree, '-b', 'wp/al1-a', 'main')
+  if (options.commitInWorktree === true) {
+    await writeFile(join(worktree, 'b.txt'), 'b')
+    execFileSync('git', ['-C', worktree, 'add', '-A'], { env: git.env })
+    execFileSync('git', ['-C', worktree, 'commit', '-q', '-m', 'work in progress'], { env: git.env })
+  }
+  if (options.dirty === true) await writeFile(join(worktree, 'a.txt'), 'dirty')
+
+  const bound = options.bound ?? 'session-bound'
+  await fx.store.withBoard(fx.project.path, fx.service.meta(fx.project), undefined, async (board) => {
+    const withSnapshot = setMilestoneSnapshot(board, oneWorkPackage())
+    return { board: setMilestoneSession(withSnapshot, 'o/r#1:AL1-A', bound) }
+  })
+  const old = Date.now() - 6 * 3600e3
+  const add = (id, turns) => {
+    fx.setHeader(id, { id, cwd: fx.dir, createdAt: old })
+    const events = [{ type: 'workspace-root/change', data: { cwd: worktree } }]
+    for (let index = 0; index < turns; index += 1) events.push({ type: 'turn/start', data: { turn: index + 1 } })
+    fx.setEvents(id, events)
+  }
+  add('session-bound', options.boundTurns ?? 3)
+  add('session-unbound', 16)
+  add('session-blank', 0)
+  if (options.blankBound === true) {
+    await fx.store.withBoard(fx.project.path, fx.service.meta(fx.project), undefined, async (board) => ({
+      board: setMilestoneSession(board, 'o/r#1:AL1-A', 'session-blank'),
+    }))
+  }
+  return { ...fx, git, worktree }
+}
+
 function closedSnapshot() {
   return buildSnapshot([
     {
@@ -743,5 +793,147 @@ test('startup repair detaches stale blank Work-package Sessions no binding owns'
     assert.ok(workspace.sessionIds.includes('session-user'), 'an untitled user session is kept')
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+
+test('reclaimPlan: reports the worktree and the Sessions inside it without writing', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const before = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    const plan = await fx.service.reclaimPlan(fx.project, { wp: 'AL1-A' })
+    assert.equal(plan.exists, true)
+    assert.deepEqual(plan.blocked, [])
+    assert.equal(plan.plan.worktree.registered, true)
+    assert.equal(plan.plan.worktree.clean, true)
+    assert.equal(plan.plan.worktree.merged, true)
+    const byId = new Map(plan.plan.sessions.map((item) => [item.sessionId, item]))
+    assert.equal(byId.size, 3)
+    assert.equal(byId.get('session-bound').action, 'move')
+    assert.equal(byId.get('session-bound').bound, 'o/r#1:AL1-A')
+    assert.equal(byId.get('session-unbound').action, 'move')
+    assert.equal(byId.get('session-unbound').turns, 16)
+    assert.equal(byId.get('session-blank').action, 'move-detach')
+    assert.equal(plan.plan.binding, 'keep')
+    assert.equal(plan.plan.branch, 'keep')
+    const after = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(after.revision, before.revision, 'a plan writes nothing')
+    assert.ok(existsSync(fx.worktree))
+    assert.equal(fx.directories.get('session-bound'), undefined, 'a plan moves nothing')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: migrates every Session, then removes the worktree and keeps the branch', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const result = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(result.executed, true, JSON.stringify(result.blocked))
+    assert.equal(result.result.worktreeRemoved, true)
+    assert.deepEqual([...result.result.moved].sort(), ['session-blank', 'session-bound', 'session-unbound'])
+    assert.deepEqual(result.result.detached, ['session-blank'])
+    assert.equal(existsSync(fx.worktree), false)
+    assert.equal(fx.directories.get('session-bound'), fx.dir)
+    assert.equal(fx.directories.get('session-unbound'), fx.dir)
+    const board = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(board.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-bound', 'a used Session keeps its binding')
+    assert.ok(fx.git.run('rev-parse', '--verify', '-q', 'refs/heads/wp/al1-a'), 'the branch is kept by default')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: a dirty worktree blocks and nothing is touched', async () => {
+  const fx = await reclaimFixture({ dirty: true })
+  try {
+    const plan = await fx.service.reclaimPlan(fx.project, { wp: 'AL1-A' })
+    assert.ok(plan.blocked.some((item) => item.code === 'dirty'))
+    const result = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(result.executed, false)
+    assert.ok(existsSync(fx.worktree))
+    assert.equal(fx.directories.get('session-bound'), undefined)
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: unmerged work needs the explicit override', async () => {
+  const fx = await reclaimFixture({ commitInWorktree: true })
+  try {
+    const plan = await fx.service.reclaimPlan(fx.project, { wp: 'AL1-A' })
+    assert.ok(plan.blocked.some((item) => item.code === 'unmerged'))
+    assert.equal(plan.plan.worktree.ahead, 1)
+    const refused = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(refused.executed, false)
+    assert.ok(existsSync(fx.worktree))
+
+    const forced = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A', allowUnmerged: true })
+    assert.equal(forced.executed, true, JSON.stringify(forced.blocked))
+    assert.equal(existsSync(fx.worktree), false)
+    assert.ok(fx.git.run('rev-parse', '--verify', '-q', 'refs/heads/wp/al1-a'), 'unmerged commits survive on the branch')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: a blank bound Session is detached and its binding cleared', async () => {
+  const fx = await reclaimFixture({ blankBound: true })
+  try {
+    const plan = await fx.service.reclaimPlan(fx.project, { wp: 'AL1-A' })
+    assert.equal(plan.plan.binding, 'clear')
+    const result = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(result.executed, true, JSON.stringify(result.blocked))
+    assert.equal(result.result.bindingCleared, true)
+    const board = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(board.milestoneSessions['o/r#1:AL1-A'], undefined)
+    assert.ok(result.result.detached.includes('session-blank'))
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: a failed move stops before the removal', async () => {
+  const fx = await reclaimFixture()
+  try {
+    fx.setFailMove(true)
+    const result = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(result.executed, false)
+    assert.ok(result.result.failed.length > 0)
+    assert.ok(existsSync(fx.worktree), 'nothing is removed when a Session cannot leave')
+    const board = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(board.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-bound')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: removing the branch is opt-in', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const result = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A', removeBranch: true })
+    assert.equal(result.executed, true, JSON.stringify(result.blocked))
+    assert.equal(result.result.branchRemoved, true)
+    let kept = true
+    try { fx.git.run('rev-parse', '--verify', '-q', 'refs/heads/wp/al1-a') } catch { kept = false }
+    assert.equal(kept, false, 'the merged branch is deleted only when asked')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('milestoneReclaim: a second run is a no-op', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const first = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(first.executed, true)
+    const before = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    const second = await fx.service.milestoneReclaim(fx.project, { wp: 'AL1-A' })
+    assert.equal(second.exists, false)
+    assert.equal(second.executed, false)
+    const after = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(after.revision, before.revision)
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
   }
 })

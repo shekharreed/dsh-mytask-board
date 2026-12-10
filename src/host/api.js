@@ -227,6 +227,14 @@ export function registerApi(ctx, service) {
             return service.milestoneSync(project, payload, 'user', expectedRevision)
           case 'milestone.checkDesign':
             return service.milestoneCheckDesign(project)
+          case 'milestone.reclaim':
+            return service.milestoneReclaim(project, {
+              wp: payload.wp,
+              dryRun: payload.dryRun === true,
+              allowUnmerged: payload.allowUnmerged === true,
+              removeBranch: payload.removeBranch === true,
+              expectedPath: typeof payload.expectedPath === 'string' ? payload.expectedPath : undefined,
+            })
           case 'milestone.start':
             return service.milestoneStart(project, payload)
           case 'milestone.claim':

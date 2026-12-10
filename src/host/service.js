@@ -5,17 +5,17 @@
 
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import {
-  BoardError, bindSession, captureReport, clearMilestone, clearMilestonePlan, clearProjectMap, countByStatus, createTask, docTemplate,
+  BoardError, bindSession, captureReport, clearMilestone, clearMilestonePlan, clearMilestoneSession, clearProjectMap, countByStatus, createTask, docTemplate,
   getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, MAX_PLAN_NOTE, setMilestonePlan, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
   taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
 import { designMergeTarget, milestoneKey, milestoneView, validatePlan, workBrief, workPackageSlug } from '../core/milestone.js'
 import { claimPlan } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
-import { createWorktree } from './worktree.js'
+import { createWorktree, deleteMergedBranch, inspectWorktree, pruneWorktrees, removeWorktree } from './worktree.js'
 import { fetchMilestone } from './milestone.js'
 
 /**
@@ -93,6 +93,9 @@ const WORK_PACKAGE_TITLE = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+ · /
 
 /** A board Session may be detached only after this much quiet time. */
 const STALE_SESSION_MS = 60 * 60 * 1000
+
+/** Cap on Session logs read by one reclaim plan; a defensive limit, not a policy. */
+const MAX_SESSION_LOGS = 200
 
 export class TaskBoardService {
   /**
@@ -414,6 +417,293 @@ export class TaskBoardService {
   }
 
   /**
+   * Working directory from the persisted projection only (no header fallback),
+   * so a caller can tell "known from disk" apart from "assumed from the header".
+   * @param {string} sessionId
+   * @param {any} header
+   * @returns {string | undefined}
+   */
+  projectedDirectory(sessionId, header) {
+    if (header === undefined || this.projectionCache === undefined) return undefined
+    try {
+      const block = this.projectionCache.cachedSnapshot?.(header, ['workingDirectory'])
+      const cwd = block?.values?.workingDirectory
+      return typeof cwd === 'string' && cwd !== '' ? cwd : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Sessions whose live or persisted working directory is inside one directory.
+   * A Session created by the board starts at the workspace root and is moved
+   * into a worktree, so a root-level projection still needs the log to answer
+   * "was it moved?" — that read is cached per call and capped.
+   * @param {Project} project
+   * @param {any} board
+   * @param {string} dirPath absolute, real path
+   * @returns {Promise<{inside: Array<{sessionId: string, header: any, cwd: string, bound: string | null, turns: number, blank: boolean, subagent: boolean}>, unknown: string[], partial: boolean, exceeded: boolean}>}
+   */
+  async sessionsInDirectory(project, board, dirPath) {
+    const headers = await this.sessionHeaders()
+    const boundBy = new Map()
+    for (const [key, binding] of Object.entries(board.milestoneSessions ?? {})) {
+      if (typeof binding?.sessionId === 'string') boundBy.set(binding.sessionId, key)
+    }
+    const cache = new Map()
+    let reads = 0
+    let exceeded = false
+    const readLog = async (sessionId) => {
+      if (cache.has(sessionId)) return cache.get(sessionId)
+      if (reads >= MAX_SESSION_LOGS) { exceeded = true; return null }
+      reads += 1
+      let facts = null
+      try {
+        const snapshot = await this.sessionQuery?.readSession?.(sessionId)
+        const events = Array.isArray(snapshot?.events) ? snapshot.events : []
+        let cwd
+        let turns = 0
+        for (const event of events) {
+          if (event?.type === 'workspace-root/change' && typeof event?.data?.cwd === 'string') cwd = event.data.cwd
+          else if (event?.type === 'turn/start') turns += 1
+        }
+        facts = { cwd, turns }
+      } catch {
+        facts = null
+      }
+      cache.set(sessionId, facts)
+      return facts
+    }
+    const isInside = (cwd) => cwd === dirPath || cwd.startsWith(`${dirPath}${sep}`)
+    const inside = []
+    const unknown = []
+    let partial = false
+    for (const [sessionId, header] of headers) {
+      const live = this.sessionDirectory(sessionId)
+      const projected = this.projectedDirectory(sessionId, header)
+      const cheap = live ?? projected
+      if (cheap !== undefined && cheap !== project.path) {
+        if (!isInside(cheap)) continue
+        const facts = await readLog(sessionId)
+        inside.push({
+          sessionId, header, cwd: cheap, bound: boundBy.get(sessionId) ?? null,
+          turns: facts?.turns ?? 0, blank: (facts?.turns ?? 0) === 0, subagent: header?.origin === 'subagent',
+        })
+        continue
+      }
+      const facts = await readLog(sessionId)
+      const cwd = facts?.cwd ?? cheap ?? (typeof header?.cwd === 'string' ? header.cwd : undefined)
+      if (cwd === undefined) {
+        if (boundBy.has(sessionId)) unknown.push(sessionId)
+        else partial = true
+        continue
+      }
+      if (!isInside(cwd)) continue
+      inside.push({
+        sessionId, header, cwd, bound: boundBy.get(sessionId) ?? null,
+        turns: facts?.turns ?? 0, blank: (facts?.turns ?? 0) === 0, subagent: header?.origin === 'subagent',
+      })
+    }
+    return { inside, unknown, partial, exceeded }
+  }
+
+  /**
+   * Session ids in one list whose Agent is currently running, when the
+   * deployment exposes the Agent registry.
+   * @param {string[]} sessionIds
+   * @returns {string[]}
+   */
+  runningSessionIds(sessionIds) {
+    const agents = this.ctx?.get?.('agents')
+    if (agents === undefined || typeof agents.get !== 'function') return []
+    return sessionIds.filter((id) => agents.get(id)?.status === 'running')
+  }
+
+  /**
+   * Per-path mutex: reclaim and worktree creation for one path never interleave.
+   * In-process only; one Host process serves a workspace.
+   * @param {string} path
+   * @returns {Promise<() => void>} release
+   */
+  async lockWorktree(path) {
+    const locks = this._worktreeLocks ?? (this._worktreeLocks = new Map())
+    const previous = locks.get(path) ?? Promise.resolve()
+    let release
+    const current = new Promise((resolveLock) => { release = resolveLock })
+    const marker = previous.then(() => current)
+    locks.set(path, marker)
+    await previous
+    return () => {
+      release()
+      if (locks.get(path) === marker) locks.delete(path)
+    }
+  }
+
+  /**
+   * Read-only reclaim plan for one work package: the worktree facts, the
+   * Sessions that must be moved out of it, and every reason it cannot be
+   * reclaimed. Never writes anything.
+   * @param {Project} project
+   * @param {{wp?: unknown, allowUnmerged?: unknown, removeBranch?: unknown}} input
+   */
+  async reclaimPlan(project, input = {}) {
+    const board = await this.board(project)
+    const { snapshot, issue } = findWorkPackage(board, typeof input.wp === 'string' ? input.wp.trim() : '')
+    const slug = workPackageSlug(issue.wp)
+    const spot = this.worktreePathFor(project, slug)
+    const key = `${snapshot.repo}#${snapshot.number}:${issue.wp}`
+    const allowUnmerged = input.allowUnmerged === true
+    const removeBranch = input.removeBranch === true
+    if (!existsSync(spot.path)) {
+      return { wp: issue.wp, key, path: spot.path, relPath: spot.relPath, exists: false, plan: null, blocked: [] }
+    }
+    const stat0 = await lstat(spot.path)
+    if (stat0.isSymbolicLink()) throw new BoardError('invalid_input', `${spot.relPath} is a symbolic link`)
+    const root = this.worktreeRootFor(project)
+    const realRoot = await realpath(root.abs)
+    const realTarget = await realpath(spot.path)
+    if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${sep}`)) {
+      throw new BoardError('invalid_input', `${spot.relPath} is outside the worktree root`)
+    }
+
+    const info = await inspectWorktree({ repoPath: project.path, worktreePath: realTarget })
+    const found = await this.sessionsInDirectory(project, board, realTarget)
+    const blocked = []
+    if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
+    if (info.statusOk !== true) blocked.push({ code: 'unreadable', message: `cannot read the status of ${spot.relPath}` })
+    else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
+    if (info.base.sha === null) blocked.push({ code: 'no-base', message: `cannot resolve ${info.base.ref}` })
+    else if (info.merged !== true && !allowUnmerged) blocked.push({ code: 'unmerged', message: `${info.ahead} unmerged commit(s)`, details: info.unmergedSample })
+    if (found.unknown.length > 0) blocked.push({ code: 'session-unknown', message: 'a bound Session has no determinable working directory', details: found.unknown })
+    const running = this.runningSessionIds(found.inside.map((item) => item.sessionId))
+    if (running.length > 0) blocked.push({ code: 'session-running', message: 'a Session in this worktree is running', details: running })
+    const movable = found.inside.filter((item) => item.subagent !== true)
+    if (movable.length > 0 && (typeof this.sessionController?.resolveAgent !== 'function' || typeof this.workingDirectory?.set !== 'function')) {
+      blocked.push({ code: 'no-migration', message: 'this deployment cannot move a Session out of a worktree' })
+    }
+    if (found.exceeded) blocked.push({ code: 'too-many-sessions', message: `more than ${MAX_SESSION_LOGS} Session logs to inspect` })
+
+    const boundId = board.milestoneSessions[key]?.sessionId
+    const boundBlank = typeof boundId === 'string' && found.inside.some((item) => item.sessionId === boundId && item.blank)
+    const sessions = found.inside.map((item) => ({
+      sessionId: item.sessionId,
+      bound: item.bound,
+      turns: item.turns,
+      action: item.subagent ? 'leave' : item.blank ? 'move-detach' : 'move',
+    }))
+    return {
+      wp: issue.wp,
+      key,
+      path: realTarget,
+      relPath: spot.relPath,
+      exists: true,
+      plan: {
+        worktree: info,
+        sessions,
+        binding: boundBlank ? 'clear' : 'keep',
+        branch: removeBranch && info.merged === true && info.head.branch !== null ? 'delete' : 'keep',
+      },
+      blocked,
+      partial: found.partial,
+    }
+  }
+
+  /**
+   * Detach one Session from its Workspace and forget every bookkeeping set the
+   * board keeps for it. Used after the worktree it worked in is gone.
+   * @param {Project} project
+   * @param {string} sessionId
+   */
+  async detachFromWorkspace(project, sessionId) {
+    const workspace = this.workspaceRegistry?.get?.(project.workspaceId)
+    if (workspace === undefined || typeof workspace.detachSession !== 'function') return false
+    try {
+      await workspace.detachSession(sessionId)
+    } catch (error) {
+      this.ctx?.logger?.warn?.(`task-board: could not detach Session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
+      return false
+    }
+    this._reservedSessions.delete(sessionId)
+    this._openSessions.delete(sessionId)
+    return true
+  }
+
+  /**
+   * Explicit reclaim: migrate the Sessions out, remove the worktree, then clean
+   * the blank binding. The removal is the only irreversible step and it runs
+   * after every Session has left the directory.
+   * @param {Project} project
+   * @param {{wp?: unknown, dryRun?: unknown, allowUnmerged?: unknown, removeBranch?: unknown, expectedPath?: unknown}} input
+   */
+  async milestoneReclaim(project, input = {}) {
+    const plan = await this.reclaimPlan(project, input)
+    if (plan.exists !== true || plan.blocked.length > 0 || input.dryRun === true) {
+      return { ...plan, executed: false, result: null }
+    }
+    const expected = typeof input.expectedPath === 'string' ? input.expectedPath : ''
+    if (expected !== '' && expected !== plan.path) {
+      throw new BoardError('invalid_input', 'the worktree changed since the plan; reopen the dialog')
+    }
+    const release = await this.lockWorktree(plan.path)
+    try {
+      const fresh = await inspectWorktree({ repoPath: project.path, worktreePath: plan.path })
+      if (fresh.registered !== true) {
+        return { ...plan, executed: false, blocked: [{ code: 'not-registered', message: 'the worktree is no longer registered' }] }
+      }
+      if (fresh.clean !== true) {
+        return { ...plan, executed: false, blocked: [{ code: 'dirty', message: `${fresh.dirtyCount} uncommitted change(s) appeared`, details: fresh.dirtySample }] }
+      }
+      const moved = []
+      const failed = []
+      for (const item of plan.plan.sessions) {
+        if (item.action === 'leave') continue
+        if (await this.moveSession(item.sessionId, project.path)) {
+          this._openSessions.delete(item.sessionId)
+          moved.push(item.sessionId)
+        } else {
+          failed.push(item.sessionId)
+        }
+      }
+      if (failed.length > 0) {
+        return { ...plan, executed: false, result: { moved, failed } }
+      }
+      await removeWorktree({ repoPath: project.path, worktreePath: plan.path })
+      const detached = []
+      for (const item of plan.plan.sessions) {
+        if (item.action !== 'move-detach') continue
+        if (await this.detachFromWorkspace(project, item.sessionId)) detached.push(item.sessionId)
+      }
+      let bindingCleared = false
+      if (plan.plan.binding === 'clear') {
+        await this.store.withBoard(project.path, this.meta(project), undefined, async (board) => ({
+          board: clearMilestoneSession(board, plan.key),
+          value: null,
+        }))
+        bindingCleared = true
+      }
+      const notes = []
+      let branchRemoved = false
+      if (plan.plan.branch === 'delete' && fresh.head.branch !== null) {
+        try {
+          await deleteMergedBranch({ repoPath: project.path, branch: fresh.head.branch })
+          branchRemoved = true
+        } catch (error) {
+          notes.push(`branch ${fresh.head.branch} kept: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      try { await pruneWorktrees({ repoPath: project.path }) } catch { /* metadata only */ }
+      this.ctx?.logger?.info?.(`task-board: reclaimed worktree ${plan.relPath} (branch ${branchRemoved ? 'deleted' : 'kept'}, moved ${moved.length}, detached ${detached.length})`)
+      return {
+        ...plan,
+        executed: true,
+        result: { worktreeRemoved: !existsSync(plan.path), moved, detached, bindingCleared, branchRemoved, notes },
+      }
+    } finally {
+      release()
+    }
+  }
+
+  /**
    * Current working directory of a Session from the live handle, the persisted
    * workingDirectory projection, or the session header. Used to find blank
    * milestone Sessions still sitting in a worktree after a restart.
@@ -674,7 +964,11 @@ export class TaskBoardService {
         commands: claimPlan({ ...row, designRef: issue.designRef }, { mergeDesign: input.mergeDesign === true }).commands,
       }
     }
-    const result = await createWorktree({ repoPath: project.path, worktreePath: spot.path, branch, base, mergeRef })
+    const releaseClaim = await this.lockWorktree(spot.path)
+    let result
+    try {
+      result = await createWorktree({ repoPath: project.path, worktreePath: spot.path, branch, base, mergeRef })
+    } finally { releaseClaim() }
     return { automated: true, wp: issue.wp, relPath: spot.relPath, ...result }
   }
 
@@ -702,7 +996,11 @@ export class TaskBoardService {
     const worktree = { path: spot.path, relPath: spot.relPath, exists: existsSync(spot.path), created: false }
     if (input.worktree !== false && worktree.exists !== true) {
       try {
-        const created = await createWorktree({ repoPath: project.path, worktreePath: spot.path, branch, base, mergeRef })
+        const releaseStart = await this.lockWorktree(spot.path)
+        let created
+        try {
+          created = await createWorktree({ repoPath: project.path, worktreePath: spot.path, branch, base, mergeRef })
+        } finally { releaseStart() }
         worktree.created = created.created === true
         worktree.exists = worktree.created || existsSync(spot.path)
         if (created.created !== true && typeof created.reason === 'string') {
