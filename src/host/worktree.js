@@ -159,6 +159,9 @@ export async function inspectWorktree(input) {
     : (entry?.branch ?? (typeof abbrev === 'string' ? abbrev.trim() : null))
   const sha = entry?.head ?? (await gitOrNull(worktreePath, ['rev-parse', 'HEAD']))?.trim() ?? null
 
+  const toplevelRaw = (await gitOrNull(worktreePath, ['rev-parse', '--show-toplevel']))?.trim() ?? null
+  const toplevel = toplevelRaw === null ? null : await canonicalPath(toplevelRaw)
+
   const baseSha = (await gitOrNull(repoPath, ['rev-parse', '--verify', base]))?.trim() ?? null
   let ahead = null
   let merged = null
@@ -186,6 +189,7 @@ export async function inspectWorktree(input) {
     dirtyCount: dirtyLines.length,
     dirtySample: dirtyLines.slice(0, MAX_SAMPLE),
     head: { detached, branch, sha },
+    toplevel,
     base: { ref: base, sha: baseSha },
     ahead,
     merged,

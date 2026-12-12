@@ -97,6 +97,22 @@ const STALE_SESSION_MS = 60 * 60 * 1000
 /** Cap on Session logs read by one reclaim plan; a defensive limit, not a policy. */
 const MAX_SESSION_LOGS = 2000
 
+/** Batch limits: small enough that one request stays bounded and reviewable. */
+const BATCH_MAX_ITEMS = 50
+const BATCH_PLAN_TTL_MS = 10 * 60 * 1000
+const BATCH_MAX_PLANS = 20
+const BATCH_LOG_BUDGET = 500
+
+/** Directory identity used to prove "the same worktree, not a replacement". */
+async function pathIdentity(path) {
+  try {
+    const info = await lstat(path)
+    return `${info.dev}:${info.ino}`
+  } catch {
+    return null
+  }
+}
+
 export class TaskBoardService {
   /**
    * @param {{store: import('./store.js').BoardStore, workspaceRegistry?: any, workingDirectory?: any, sessions?: any, config?: {dataDirectory?: string}}} deps
@@ -446,19 +462,19 @@ export class TaskBoardService {
    * @param {string} dirPath absolute, real path
    * @returns {Promise<{inside: Array<{sessionId: string, header: any, cwd: string, bound: string | null, turns: number, blank: boolean, subagent: boolean}>, unknown: string[], partial: boolean, exceeded: boolean}>}
    */
-  async sessionsInDirectory(project, board, dirPath) {
+  async sessionsInDirectory(project, board, dirPath, options = {}) {
     const headers = await this.sessionHeaders()
     const boundBy = new Map()
     for (const [key, binding] of Object.entries(board.milestoneSessions ?? {})) {
       if (typeof binding?.sessionId === 'string') boundBy.set(binding.sessionId, key)
     }
     const cache = new Map()
-    let reads = 0
+    const budget = options.budget ?? { used: 0, max: MAX_SESSION_LOGS }
     let exceeded = false
     const readLog = async (sessionId) => {
       if (cache.has(sessionId)) return cache.get(sessionId)
-      if (reads >= MAX_SESSION_LOGS) { exceeded = true; return null }
-      reads += 1
+      if (budget.used >= budget.max) { exceeded = true; return null }
+      budget.used += 1
       let facts = null
       try {
         const snapshot = await this.sessionQuery?.readSession?.(sessionId)
@@ -676,9 +692,14 @@ export class TaskBoardService {
     else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
     const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, blocked }
     if (blocked.length > 0 || input.dryRun === true) return { ...plan, executed: false }
-    const result = await cleanWorktree({ repoPath: project.path, worktreePath: target })
-    this.ctx?.logger?.info?.(`task-board: cleaned ${spot.relPath} (${result.ignoredFiles ?? '?'} ignored entries)`)
-    return { ...plan, executed: true, cleaned: true }
+    const release = await this.lockWorktree(target)
+    try {
+      const result = await cleanWorktree({ repoPath: project.path, worktreePath: target })
+      this.ctx?.logger?.info?.(`task-board: cleaned ${spot.relPath} (${result.ignoredFiles ?? '?'} ignored entries)`)
+      return { ...plan, executed: true, cleaned: true }
+    } finally {
+      release()
+    }
   }
 
   /**
@@ -712,6 +733,187 @@ export class TaskBoardService {
       return { ...plan, executed: true, removed: true, sessionsUntouched: true, bindingKept: true }
     } finally {
       release()
+    }
+  }
+
+  /** Drop expired plans and keep the in-memory plan store bounded. */
+  pruneBatchPlans() {
+    const store = this._batchPlans ?? (this._batchPlans = new Map())
+    const now = Date.now()
+    for (const [id, plan] of store) {
+      if (now - plan.createdAt > BATCH_PLAN_TTL_MS) store.delete(id)
+    }
+    while (store.size > BATCH_MAX_PLANS) {
+      let oldest
+      for (const [id, plan] of store) if (oldest === undefined || plan.createdAt < oldest.createdAt) oldest = { id, createdAt: plan.createdAt }
+      if (oldest === undefined) break
+      store.delete(oldest.id)
+    }
+  }
+
+  /**
+   * Batch step 1 (read-only): plan a storage action for several work packages.
+   * Every item keeps its own guards; nothing is written and no Session is moved.
+   * @param {Project} project
+   * @param {{op?: unknown, wps?: unknown}} input
+   */
+  async worktreeBatchPlan(project, input = {}) {
+    const op = input.op === 'drop' ? 'drop' : input.op === 'clean' ? 'clean' : null
+    if (op === null) throw new BoardError('invalid_input', 'op must be clean or drop')
+    const wps = Array.isArray(input.wps)
+      ? input.wps.map((value) => (typeof value === 'string' ? value.trim() : '')).filter((value) => value !== '')
+      : []
+    if (wps.length === 0) throw new BoardError('invalid_input', 'wps must contain at least one work package')
+    if (wps.length > BATCH_MAX_ITEMS) throw new BoardError('invalid_input', `a batch is limited to ${BATCH_MAX_ITEMS} work packages`)
+    if (new Set(wps).size !== wps.length) throw new BoardError('invalid_input', 'wps contains duplicates')
+
+    const board = await this.board(project)
+    const budget = { used: 0, max: BATCH_LOG_BUDGET }
+    const items = []
+    for (const wp of [...wps].sort()) {
+      let target
+      try {
+        target = await this.worktreeTarget(project, wp)
+      } catch (error) {
+        if (error instanceof BoardError && error.code === 'not_found') {
+          throw new BoardError('invalid_input', `work package ${wp} is no longer linked; refresh and select again`)
+        }
+        throw error
+      }
+      const { issue, key, spot } = target
+      const base = { wp: issue.wp, milestoneKey: key, path: spot.path, relPath: spot.relPath, exists: target.target !== null }
+      if (target.target === null) {
+        items.push({ ...base, eligible: false, blocked: [{ code: 'absent', message: 'the worktree does not exist' }], ignoredFiles: null, merged: null, ahead: null, identity: null, sessionsAtRisk: null })
+        continue
+      }
+      const info = await inspectWorktree({ repoPath: project.path, worktreePath: target.target })
+      const blocked = []
+      if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
+      if (info.statusOk !== true) blocked.push({ code: 'unreadable', message: `cannot read the status of ${spot.relPath}` })
+      else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
+      let sessionsAtRisk = null
+      if (op === 'drop') {
+        const found = await this.sessionsInDirectory(project, board, target.target, { budget })
+        sessionsAtRisk = found.exceeded ? null : found.inside.length
+      }
+      items.push({
+        ...base,
+        path: target.target,
+        eligible: blocked.length === 0,
+        blocked,
+        ignoredFiles: info.ignoredFiles,
+        merged: info.merged,
+        ahead: info.ahead,
+        // Inode alone is not enough: a recreated directory can reuse it.
+        identity: {
+          inode: await pathIdentity(target.target),
+          head: info.head.sha,
+          branch: info.head.branch,
+          toplevel: info.toplevel,
+        },
+        sessionsAtRisk,
+      })
+    }
+    const planId = `b_${randomUUID().replace(/-/g, '')}`
+    this.pruneBatchPlans()
+    this._batchPlans.set(planId, { planId, workspaceId: project.workspaceId, op, createdAt: Date.now(), consumed: false, items })
+    return {
+      ok: true,
+      planId,
+      op,
+      items,
+      summary: {
+        total: items.length,
+        eligible: items.filter((item) => item.eligible).length,
+        blocked: items.filter((item) => item.eligible !== true).length,
+        ignoredFiles: items.reduce((sum, item) => sum + (item.ignoredFiles ?? 0), 0),
+      },
+    }
+  }
+
+  /**
+   * Batch step 2: execute a stored plan. Identity is verified for every item
+   * first; any drift aborts the whole batch before the first write. Items whose
+   * eligibility changed are skipped, not fatal.
+   * @param {Project} project
+   * @param {{planId?: unknown, stopOnError?: unknown, acknowledgeSessions?: unknown}} input
+   */
+  async worktreeBatchRun(project, input = {}) {
+    const planId = typeof input.planId === 'string' ? input.planId : ''
+    if (planId === '') throw new BoardError('invalid_input', 'planId is required')
+    this.pruneBatchPlans()
+    const plan = this._batchPlans.get(planId)
+    if (plan === undefined) throw new BoardError('conflict', 'the batch plan expired or was already used; plan again')
+    if (plan.workspaceId !== project.workspaceId) throw new BoardError('conflict', 'the batch plan belongs to another workspace')
+    if (plan.consumed === true) throw new BoardError('conflict', 'the batch plan was already used; plan again')
+    if (plan.op === 'drop' && input.acknowledgeSessions !== true) {
+      throw new BoardError('invalid_input', 'dropping worktrees needs acknowledgeSessions')
+    }
+    if (this._batchRunning === true) throw new BoardError('conflict', 'another batch is already running')
+    this._batchRunning = true
+    try {
+      // Identity first: the batch must never delete a replacement directory.
+      const drift = []
+      for (const item of plan.items) {
+        if (item.exists !== true) continue
+        const current = await pathIdentity(item.path)
+        if (current === null) {
+          drift.push({ wp: item.wp, reason: 'missing' })
+          continue
+        }
+        if (current !== item.identity.inode) {
+          drift.push({ wp: item.wp, reason: 'replaced' })
+          continue
+        }
+        // A recreated directory can reuse an inode; the checkout must still be
+        // the same commit on the same branch.
+        const now = await inspectWorktree({ repoPath: project.path, worktreePath: item.path })
+        if (now.statusOk !== true || now.toplevel !== item.identity.toplevel
+          || now.head.sha !== item.identity.head || now.head.branch !== item.identity.branch) {
+          drift.push({ wp: item.wp, reason: 'replaced' })
+        }
+      }
+      if (drift.length > 0) {
+        throw new BoardError('conflict', 'the worktrees changed since the plan; nothing was done', { issues: drift })
+      }
+      plan.consumed = true
+      const stopOnError = input.stopOnError === true
+      const results = []
+      let aborted = false
+      for (const item of plan.items) {
+        if (aborted) { results.push({ wp: item.wp, status: 'skipped', reason: 'aborted' }); continue }
+        if (item.eligible !== true) { results.push({ wp: item.wp, status: 'skipped', blocked: item.blocked }); continue }
+        try {
+          if (plan.op === 'clean') {
+            const result = await this.milestoneClean(project, { wp: item.wp })
+            if (result.executed !== true) {
+              results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
+            } else {
+              results.push({ wp: item.wp, status: (result.ignoredFiles ?? 0) === 0 ? 'noop' : 'done', ignoredFiles: result.ignoredFiles ?? null })
+            }
+          } else {
+            const result = await this.milestoneDrop(project, { wp: item.wp, expectedPath: item.path })
+            if (result.executed === true) results.push({ wp: item.wp, status: 'done' })
+            else if (result.exists === false) results.push({ wp: item.wp, status: 'already-absent' })
+            else results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          results.push({ wp: item.wp, status: 'failed', error: message })
+          if (stopOnError === true || (error instanceof BoardError && error.code === 'unavailable')) aborted = true
+        }
+      }
+      const summary = {
+        done: results.filter((item) => item.status === 'done').length,
+        noop: results.filter((item) => item.status === 'noop').length,
+        skipped: results.filter((item) => item.status === 'skipped').length,
+        failed: results.filter((item) => item.status === 'failed').length,
+        alreadyAbsent: results.filter((item) => item.status === 'already-absent').length,
+      }
+      this.ctx?.logger?.info?.(`task-board: batch run ${planId} op=${plan.op} done=${summary.done} skipped=${summary.skipped} failed=${summary.failed}`)
+      return { ok: true, executed: true, op: plan.op, planId, results, summary }
+    } finally {
+      this._batchRunning = false
     }
   }
 

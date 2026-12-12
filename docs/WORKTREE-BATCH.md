@@ -74,8 +74,9 @@ P1 不实现 drop/reclaim 的批量入口（单项目录里仍保留，行为不
 
 ### 4.2 指纹与身份
 
-- 计划里保存每项的 `identity`：`realpath` 的 `dev:ino`（Windows 用 realpath 字符串 + `stat` 的 `birthtimeMs`）。
-- 执行前的身份校验 = 重新 `lstat` + `realpath` + `stat`，与计划比对；目录被删除/替换/变成软链都算不一致。
+- 计划里保存每项的 `identity`：`realpath` 的 `dev:ino` **加** git 身份（`HEAD` sha、分支名、`rev-parse --show-toplevel`）。
+- 为什么不能只用 inode：目录删除后立刻重建，文件系统**可能复用同一个 inode**（实现时实测踩到过），所以必须叠加"这个目录里还是同一个 checkout"的证据。
+- 执行前的身份校验 = 重新 `lstat` + `realpath` + `inspectWorktree`，与计划比对（inode、HEAD、分支、top-level 全等）；目录被删除/替换/变成软链都算不一致。
 
 ## 5. API 契约
 
@@ -264,7 +265,7 @@ task-board: batch run  <planId> op=clean done=2 skipped=1 failed=0 durationMs=48
 | B2 | planId 伪造/过期/已消费/跨 workspace | `conflict`，零写入 |
 | B3 | wps 重复 / 空 / >50 / op 非法 | `invalid_input` |
 | B4 | 混合资格（干净 + 脏 + 未注册） | 脏项 `skipped`，干净项 `done`，summary 正确 |
-| B5 | **身份漂移**：计划后把某个目录换成软链或删除再建 | 整批 `conflict`，**任何一项都未执行**（断言 git/index 与文件系统均未变） |
+| B5 | **身份漂移**：计划后把某个目录删除再原路径重建（inode 可能被复用）、换成软链 | 整批 `conflict`，**任何一项都未执行**（断言 git/index 与文件系统均未变） |
 | B6 | 计划后某项变脏 | 该项 `skipped`，其余 `done` |
 | B7 | 单项 git 失败（桩） | 该项 `failed`，其余继续 |
 | B8 | `stopOnError:true` | 首败后其余 `skipped(aborted)` |

@@ -163,3 +163,26 @@ test('POST /api/task-board/action dispatches the two storage actions', async () 
   assert.equal(calls[1][1].dryRun, false)
   assert.equal(calls[1][1].expectedPath, '/tmp/wt')
 })
+
+test('POST /api/task-board/action dispatches worktree.batch plan and run', async () => {
+  const calls = []
+  const routes = harness({
+    resolveById: () => project,
+    worktreeBatchPlan: async (_project, payload) => { calls.push(['plan', payload]); return { ok: true, planId: 'b_1', items: [] } },
+    worktreeBatchRun: async (_project, payload) => { calls.push(['run', payload]); return { ok: true, executed: true } },
+  })
+  const route = routes.get('/api/task-board/action')
+  const post = async (payload) => (await route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: 'ws-1', action: 'worktree.batch', payload }),
+  }))).json()
+  const plan = await post({ op: 'clean', wps: ['AL1-A'], dryRun: true })
+  const run = await post({ planId: 'b_1', acknowledgeSessions: false })
+  assert.equal(plan.planId, 'b_1')
+  assert.equal(run.executed, true)
+  assert.equal(calls[0][0], 'plan')
+  assert.deepEqual(calls[0][1], { op: 'clean', wps: ['AL1-A'], dryRun: true })
+  assert.equal(calls[1][0], 'run')
+  assert.equal(calls[1][1].planId, 'b_1')
+})

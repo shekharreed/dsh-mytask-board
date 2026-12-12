@@ -1042,3 +1042,108 @@ test('storage actions refuse a dirty worktree and leave it in place', async () =
     await rm(fx.dir, { recursive: true, force: true })
   }
 })
+
+test('worktreeBatchPlan: read-only plan with per-item guards', async () => {
+  const fx = await reclaimFixture({ dirty: true })
+  try {
+    const before = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    const blockedPlan = await fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: ['AL1-A'] })
+    assert.equal(blockedPlan.items.length, 1)
+    assert.equal(blockedPlan.items[0].eligible, false)
+    assert.ok(blockedPlan.items[0].blocked.some((item) => item.code === 'dirty'))
+    assert.equal(blockedPlan.summary.blocked, 1)
+    const after = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(after.revision, before.revision, 'a plan writes nothing')
+    assert.ok(existsSync(fx.worktree))
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('worktreeBatchPlan: an absent worktree is reported, not executed', async () => {
+  const fx = await reclaimFixture()
+  try {
+    await rm(fx.worktree, { recursive: true, force: true })
+    fx.git.run('worktree', 'prune')
+    const plan = await fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: ['AL1-A'] })
+    assert.equal(plan.items[0].exists, false)
+    assert.equal(plan.items[0].eligible, false)
+    assert.ok(plan.items[0].blocked.some((item) => item.code === 'absent'))
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('worktreeBatchPlan: rejects empty, duplicate, oversized and unknown selections', async () => {
+  const fx = await reclaimFixture()
+  try {
+    await assert.rejects(fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: [] }), (e) => e.code === 'invalid_input')
+    await assert.rejects(fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: ['AL1-A', 'AL1-A'] }), (e) => e.code === 'invalid_input')
+    await assert.rejects(fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: Array.from({ length: 51 }, (_, i) => `AL1-X-${i}`) }), (e) => e.code === 'invalid_input')
+    await assert.rejects(fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: ['AL1-NOPE'] }), (e) => e.code === 'invalid_input')
+    await assert.rejects(fx.service.worktreeBatchPlan(fx.project, { op: 'nuke', wps: ['AL1-A'] }), (e) => e.code === 'invalid_input')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('worktreeBatchRun: executes eligible items, skips the ineligible, consumes the plan', async () => {
+  const fx = await reclaimFixture()
+  try {
+    await mkdir(join(fx.worktree, '.dsh', 'cache'), { recursive: true })
+    await writeFile(join(fx.worktree, '.dsh', 'cache', 'blob.bin'), 'cache')
+    const plan = await fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: ['AL1-A'] })
+    assert.equal(plan.items[0].eligible, true)
+    const run = await fx.service.worktreeBatchRun(fx.project, { planId: plan.planId })
+    assert.equal(run.executed, true)
+    assert.deepEqual(run.results, [{ wp: 'AL1-A', status: 'done', ignoredFiles: plan.items[0].ignoredFiles }])
+    assert.equal(existsSync(join(fx.worktree, '.dsh', 'cache')), false)
+    assert.ok(existsSync(join(fx.worktree, 'a.txt')))
+    await assert.rejects(fx.service.worktreeBatchRun(fx.project, { planId: plan.planId }), (e) => e.code === 'conflict')
+    await assert.rejects(fx.service.worktreeBatchRun(fx.project, { planId: 'b_nope' }), (e) => e.code === 'conflict')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('worktreeBatchRun: identity drift aborts the whole batch before any write', async () => {
+  const fx = await reclaimFixture()
+  try {
+    await mkdir(join(fx.worktree, '.dsh', 'cache'), { recursive: true })
+    await writeFile(join(fx.worktree, '.dsh', 'cache', 'marker.bin'), 'keep me')
+    const plan = await fx.service.worktreeBatchPlan(fx.project, { op: 'clean', wps: ['AL1-A'] })
+    assert.equal(plan.items[0].eligible, true)
+    // Replace the directory with a new one at the same path: same name, new inode.
+    await rm(fx.worktree, { recursive: true, force: true })
+    await mkdir(fx.worktree, { recursive: true })
+    await writeFile(join(fx.worktree, 'replacement.txt'), 'x')
+    await assert.rejects(
+      fx.service.worktreeBatchRun(fx.project, { planId: plan.planId }),
+      (error) => error.code === 'conflict' && /nothing was done/.test(error.message),
+    )
+    assert.ok(existsSync(join(fx.worktree, 'replacement.txt')), 'nothing is removed when identity drifts')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})
+
+test('worktreeBatchRun: refuses a concurrent batch and a drop without the acknowledgement', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const drop = await fx.service.worktreeBatchPlan(fx.project, { op: 'drop', wps: ['AL1-A'] })
+    assert.equal(drop.items[0].sessionsAtRisk >= 1, true, 'the drop plan counts the Sessions at risk')
+    await assert.rejects(fx.service.worktreeBatchRun(fx.project, { planId: drop.planId }), (e) => e.code === 'invalid_input')
+    fx.service._batchRunning = true
+    await assert.rejects(fx.service.worktreeBatchRun(fx.project, { planId: drop.planId, acknowledgeSessions: true }), (e) => e.code === 'conflict')
+    fx.service._batchRunning = false
+    const run = await fx.service.worktreeBatchRun(fx.project, { planId: drop.planId, acknowledgeSessions: true })
+    assert.equal(run.executed, true)
+    assert.deepEqual(run.results, [{ wp: 'AL1-A', status: 'done' }])
+    assert.equal(existsSync(fx.worktree), false)
+    assert.equal(fx.directories.get('session-bound'), undefined, 'no Session is migrated')
+    const board = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(board.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-bound')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})

@@ -227,6 +227,10 @@ export function registerApi(ctx, service) {
             return service.milestoneSync(project, payload, 'user', expectedRevision)
           case 'milestone.checkDesign':
             return service.milestoneCheckDesign(project)
+          case 'worktree.batch':
+            return payload.planId !== undefined
+              ? service.worktreeBatchRun(project, payload)
+              : service.worktreeBatchPlan(project, payload)
           case 'milestone.clean':
             return service.milestoneClean(project, {
               wp: payload.wp,
