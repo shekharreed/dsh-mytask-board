@@ -1147,3 +1147,24 @@ test('worktreeBatchRun: refuses a concurrent batch and a drop without the acknow
     await rm(fx.dir, { recursive: true, force: true })
   }
 })
+
+test('worktreeBatchRun: reclaim migrates the Sessions, then removes the worktree', async () => {
+  const fx = await reclaimFixture()
+  try {
+    const plan = await fx.service.worktreeBatchPlan(fx.project, { op: 'reclaim', wps: ['AL1-A'] })
+    assert.deepEqual(plan.items[0].blocked, [])
+    assert.equal(plan.items[0].eligible, true)
+    assert.equal(plan.items[0].sessionsAtRisk, 3, 'two used Sessions and one blank one')
+    const run = await fx.service.worktreeBatchRun(fx.project, { planId: plan.planId })
+    assert.equal(run.executed, true)
+    assert.deepEqual(run.results, [{ wp: 'AL1-A', status: 'done', moved: 3 }])
+    assert.equal(existsSync(fx.worktree), false)
+    assert.equal(fx.directories.get('session-bound'), fx.dir, 'the bound Session moved to the workspace root')
+    assert.equal(fx.directories.get('session-unbound'), fx.dir, 'the unbound used Session moved too')
+    const board = await fx.store.readBoard(fx.project.path, fx.service.meta(fx.project))
+    assert.equal(board.milestoneSessions['o/r#1:AL1-A'].sessionId, 'session-bound', 'the binding is kept')
+    assert.ok(fx.git.run('rev-parse', '--verify', '-q', 'refs/heads/wp/al1-a'), 'the branch is kept')
+  } finally {
+    await rm(fx.dir, { recursive: true, force: true })
+  }
+})

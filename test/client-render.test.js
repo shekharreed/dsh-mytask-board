@@ -200,6 +200,30 @@ function row(overrides = {}) {
   return { ...base, wps: [{ ...base.wps[0], ...overrides }] }
 }
 
+function findAll(node, predicate, out = []) {
+  if (node === null || node === undefined || node === false || node === true) return out
+  if (Array.isArray(node)) { for (const item of node) findAll(item, predicate, out); return out }
+  if (typeof node === 'object' && 'props' in node) {
+    if (predicate(node)) out.push(node)
+    findAll(node.props.children, predicate, out)
+  }
+  return out
+}
+
+test('row: the batch checkbox is enabled only when the worktree exists', async () => {
+  const mod = await loadClient()
+  const checkboxes = (exists) => findAll(
+    mod.__test.MilestoneTab(props({ milestones: [row({ worktree: { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists } })] })),
+    (node) => node.type === 'input' && node.props.type === 'checkbox',
+  )
+  const present = checkboxes(true)
+  assert.equal(present.length, 1)
+  assert.equal(present[0].props.disabled, false)
+  const absent = checkboxes(false)
+  assert.equal(absent.length, 1)
+  assert.equal(absent[0].props.disabled, true)
+})
+
 test('row: idle shows what will be created and a Start button', async () => {
   const mod = await loadClient()
   const text = flatten(mod.__test.MilestoneTab(props({ milestones: [row({ worktree: { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: false } })] }))).join(' ')

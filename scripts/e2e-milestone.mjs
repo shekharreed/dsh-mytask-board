@@ -276,6 +276,17 @@ try {
   const manual = await service.milestoneClaim(project, { wp: 'E2E-A-02', worktree: false })
   check('without worktree:true it only returns commands', manual.automated === false && manual.commands.length > 0)
 
+  // ---- 6b. batch storage: plan -> execute through the stored plan
+  const batchPlan = await service.worktreeBatchPlan(project, { op: 'clean', wps: ['E2E-A-01'] })
+  check('batch plan marks the worktree eligible', batchPlan.items.length === 1 && batchPlan.items[0].eligible === true,
+    JSON.stringify(batchPlan.items[0]?.blocked ?? []))
+  const batchRun = await service.worktreeBatchRun(project, { planId: batchPlan.planId })
+  check('batch clean runs through the one-shot plan',
+    batchRun.executed === true && ['done', 'noop'].includes(batchRun.results[0]?.status))
+  let replay = null
+  try { await service.worktreeBatchRun(project, { planId: batchPlan.planId }) } catch (error) { replay = error.code }
+  check('a used plan cannot be replayed', replay === 'conflict')
+
   // ---- 7. explicit reclaim: migrate the Session, remove the worktree, keep the branch
   const worktreePathForReclaim = started.worktree.path
   const reclaimPlan = await service.reclaimPlan(project, { wp: 'E2E-A-01' })

@@ -758,8 +758,8 @@ export class TaskBoardService {
    * @param {{op?: unknown, wps?: unknown}} input
    */
   async worktreeBatchPlan(project, input = {}) {
-    const op = input.op === 'drop' ? 'drop' : input.op === 'clean' ? 'clean' : null
-    if (op === null) throw new BoardError('invalid_input', 'op must be clean or drop')
+    const op = input.op === 'drop' ? 'drop' : input.op === 'clean' ? 'clean' : input.op === 'reclaim' ? 'reclaim' : null
+    if (op === null) throw new BoardError('invalid_input', 'op must be clean, drop or reclaim')
     const wps = Array.isArray(input.wps)
       ? input.wps.map((value) => (typeof value === 'string' ? value.trim() : '')).filter((value) => value !== '')
       : []
@@ -796,6 +796,14 @@ export class TaskBoardService {
         const found = await this.sessionsInDirectory(project, board, target.target, { budget })
         sessionsAtRisk = found.exceeded ? null : found.inside.length
       }
+      if (op === 'reclaim') {
+        // Reclaim has its own richer plan (Sessions to move, binding, branch);
+        // reuse it so the batch cannot drift from the single-item behaviour.
+        const single = await this.reclaimPlan(project, { wp: issue.wp, allowUnmerged: input.allowUnmerged === true })
+        const existing = new Set(blocked.map((item) => item.code))
+        for (const reason of single.blocked) if (!existing.has(reason.code)) blocked.push(reason)
+        sessionsAtRisk = (single.plan?.sessions ?? []).filter((item) => item.action !== 'leave').length
+      }
       items.push({
         ...base,
         path: target.target,
@@ -816,7 +824,7 @@ export class TaskBoardService {
     }
     const planId = `b_${randomUUID().replace(/-/g, '')}`
     this.pruneBatchPlans()
-    this._batchPlans.set(planId, { planId, workspaceId: project.workspaceId, op, createdAt: Date.now(), consumed: false, items })
+    this._batchPlans.set(planId, { planId, workspaceId: project.workspaceId, op, allowUnmerged: input.allowUnmerged === true, createdAt: Date.now(), consumed: false, items })
     return {
       ok: true,
       planId,
@@ -891,10 +899,16 @@ export class TaskBoardService {
             } else {
               results.push({ wp: item.wp, status: (result.ignoredFiles ?? 0) === 0 ? 'noop' : 'done', ignoredFiles: result.ignoredFiles ?? null })
             }
-          } else {
+          } else if (plan.op === 'drop') {
             const result = await this.milestoneDrop(project, { wp: item.wp, expectedPath: item.path })
             if (result.executed === true) results.push({ wp: item.wp, status: 'done' })
             else if (result.exists === false) results.push({ wp: item.wp, status: 'already-absent' })
+            else results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
+          } else {
+            const result = await this.milestoneReclaim(project, { wp: item.wp, expectedPath: item.path, allowUnmerged: plan.allowUnmerged === true })
+            if (result.executed === true) results.push({ wp: item.wp, status: 'done', moved: result.result?.moved?.length ?? 0 })
+            else if (result.exists === false) results.push({ wp: item.wp, status: 'already-absent' })
+            else if ((result.result?.failed ?? []).length > 0) results.push({ wp: item.wp, status: 'failed', error: `could not migrate: ${result.result.failed.join(', ')}` })
             else results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
           }
         } catch (error) {

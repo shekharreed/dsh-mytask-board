@@ -39,9 +39,9 @@
 
 | 阶段 | 动作 | 说明 |
 |---|---|---|
-| P1 | **批量 clean** | 不碰会话、不碰绑定、可逆（重装依赖），风险最低、收益最大（约占单目录 90% 体积） |
-| P2 | **批量 drop** | 删目录、不做会话迁移；需要"受影响会话"清单与双重确认 |
-| P3 | 批量 reclaim | 涉及逐项迁移会话，串行 + 每项迁移失败即跳过；最后再做 |
+| P1 | **批量 clean**（已实施） | 不碰会话、不碰绑定、可逆（重装依赖），风险最低、收益最大（约占单目录 90% 体积） |
+| P2 | **批量 drop**（已实施） | 删目录、不做会话迁移；需要"受影响会话"清单与双重确认 |
+| P3 | **批量 reclaim**（已实施） | 逐项复用 `milestoneReclaim`：迁移会话 → 删除目录 → 清空白绑定；迁移失败该项 `failed`，其余继续 |
 
 P1 不实现 drop/reclaim 的批量入口（单项目录里仍保留，行为不变）。
 
@@ -292,9 +292,9 @@ task-board: batch run  <planId> op=clean done=2 skipped=1 failed=0 durationMs=48
 
 | 阶段 | 交付 | 开关 |
 |---|---|---|
-| P1 | `worktree.batch` plan/execute，op 仅 `clean`；UI checkbox + 工具栏 + 确认 + 结果 | 常量 `BATCH_MAX_ITEMS = 50`；可加配置 `batchEnabled` |
-| P2 | op `drop`：会话清单、双重确认、风险未知降级 | 需 `acknowledgeSessions` |
-| P3 | 批量 reclaim（逐项迁移；迁移失败即 skip 该项） | 单独开关 |
+| P1（已完成） | `worktree.batch` plan/execute，op `clean`；UI checkbox + 工具栏 + 确认 + 结果 | 常量 `BATCH_MAX_ITEMS = 50` |
+| P2（已完成） | op `drop`：会话清单、双重确认 | 需 `acknowledgeSessions` |
+| P3（已完成） | op `reclaim`：逐项迁移；迁移失败该项 `failed`，其余继续 | 无额外开关 |
 
 ## 14. 未决问题
 
