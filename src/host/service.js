@@ -15,7 +15,7 @@ import {
 import { designMergeTarget, milestoneKey, milestoneView, validatePlan, workBrief, workPackageSlug } from '../core/milestone.js'
 import { claimPlan } from '../core/milestone.js'
 import { checkDesignRefs } from './design.js'
-import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, pruneWorktrees, removeWorktree } from './worktree.js'
+import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, measureCleanable, measureDirectory, pruneWorktrees, removeWorktree } from './worktree.js'
 import { fetchMilestone } from './milestone.js'
 
 /**
@@ -589,6 +589,7 @@ export class TaskBoardService {
     }
 
     const info = await inspectWorktree({ repoPath: project.path, worktreePath: realTarget })
+    const measured = await measureDirectory(realTarget)
     const found = await this.sessionsInDirectory(project, board, realTarget)
     const blocked = []
     if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
@@ -619,6 +620,8 @@ export class TaskBoardService {
       path: realTarget,
       relPath: spot.relPath,
       exists: true,
+      bytes: measured.bytes,
+      bytesComplete: measured.complete,
       plan: {
         worktree: info,
         sessions,
@@ -690,13 +693,17 @@ export class TaskBoardService {
     if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
     if (info.statusOk !== true) blocked.push({ code: 'unreadable', message: `cannot read the status of ${spot.relPath}` })
     else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
-    const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, blocked }
+    const measured = await measureCleanable({ worktreePath: target })
+    const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, bytes: measured.bytes, bytesComplete: measured.complete, blocked }
     if (blocked.length > 0 || input.dryRun === true) return { ...plan, executed: false }
     const release = await this.lockWorktree(target)
     try {
+      const before = await measureDirectory(target)
       const result = await cleanWorktree({ repoPath: project.path, worktreePath: target })
-      this.ctx?.logger?.info?.(`task-board: cleaned ${spot.relPath} (${result.ignoredFiles ?? '?'} ignored entries)`)
-      return { ...plan, executed: true, cleaned: true }
+      const after = await measureDirectory(target)
+      const freedBytes = before.complete === true && after.complete === true ? Math.max(0, before.bytes - after.bytes) : null
+      this.ctx?.logger?.info?.(`task-board: cleaned ${spot.relPath} (${result.ignoredFiles ?? '?'} ignored entries, ${freedBytes ?? '?'} bytes)`)
+      return { ...plan, executed: true, cleaned: true, freedBytes }
     } finally {
       release()
     }
@@ -719,7 +726,8 @@ export class TaskBoardService {
     if (info.registered !== true) blocked.push({ code: 'not-registered', message: `${spot.relPath} is not a registered worktree` })
     if (info.statusOk !== true) blocked.push({ code: 'unreadable', message: `cannot read the status of ${spot.relPath}` })
     else if (info.clean !== true) blocked.push({ code: 'dirty', message: `${info.dirtyCount} uncommitted change(s)`, details: info.dirtySample })
-    const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, blocked }
+    const measured = await measureDirectory(target)
+    const plan = { ...base, worktree: info, ignoredFiles: info.ignoredFiles, bytes: measured.bytes, bytesComplete: measured.complete, blocked }
     if (blocked.length > 0 || input.dryRun === true) return { ...plan, executed: false }
     const expected = typeof input.expectedPath === 'string' ? input.expectedPath : ''
     if (expected !== '' && expected !== target) {
@@ -729,8 +737,9 @@ export class TaskBoardService {
     try {
       await removeWorktree({ repoPath: project.path, worktreePath: target })
       try { await pruneWorktrees({ repoPath: project.path }) } catch { /* metadata only */ }
-      this.ctx?.logger?.info?.(`task-board: dropped worktree ${spot.relPath} without migrating Sessions`)
-      return { ...plan, executed: true, removed: true, sessionsUntouched: true, bindingKept: true }
+      const freedBytes = measured.complete === true ? measured.bytes : null
+      this.ctx?.logger?.info?.(`task-board: dropped worktree ${spot.relPath} (${freedBytes ?? '?'} bytes) without migrating Sessions`)
+      return { ...plan, executed: true, removed: true, sessionsUntouched: true, bindingKept: true, freedBytes }
     } finally {
       release()
     }
@@ -804,12 +813,15 @@ export class TaskBoardService {
         for (const reason of single.blocked) if (!existing.has(reason.code)) blocked.push(reason)
         sessionsAtRisk = (single.plan?.sessions ?? []).filter((item) => item.action !== 'leave').length
       }
+      const measured = op === 'clean' ? await measureCleanable({ worktreePath: target.target }) : await measureDirectory(target.target)
       items.push({
         ...base,
         path: target.target,
         eligible: blocked.length === 0,
         blocked,
         ignoredFiles: info.ignoredFiles,
+        bytes: measured.bytes,
+        bytesComplete: measured.complete,
         merged: info.merged,
         ahead: info.ahead,
         // Inode alone is not enough: a recreated directory can reuse it.
@@ -835,6 +847,7 @@ export class TaskBoardService {
         eligible: items.filter((item) => item.eligible).length,
         blocked: items.filter((item) => item.eligible !== true).length,
         ignoredFiles: items.reduce((sum, item) => sum + (item.ignoredFiles ?? 0), 0),
+        bytes: items.reduce((sum, item) => sum + (item.bytes ?? 0), 0),
       },
     }
   }
@@ -897,16 +910,16 @@ export class TaskBoardService {
             if (result.executed !== true) {
               results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
             } else {
-              results.push({ wp: item.wp, status: (result.ignoredFiles ?? 0) === 0 ? 'noop' : 'done', ignoredFiles: result.ignoredFiles ?? null })
+              results.push({ wp: item.wp, status: (result.ignoredFiles ?? 0) === 0 ? 'noop' : 'done', ignoredFiles: result.ignoredFiles ?? null, freedBytes: result.freedBytes ?? null })
             }
           } else if (plan.op === 'drop') {
             const result = await this.milestoneDrop(project, { wp: item.wp, expectedPath: item.path })
-            if (result.executed === true) results.push({ wp: item.wp, status: 'done' })
+            if (result.executed === true) results.push({ wp: item.wp, status: 'done', freedBytes: result.freedBytes ?? null })
             else if (result.exists === false) results.push({ wp: item.wp, status: 'already-absent' })
             else results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
           } else {
             const result = await this.milestoneReclaim(project, { wp: item.wp, expectedPath: item.path, allowUnmerged: plan.allowUnmerged === true })
-            if (result.executed === true) results.push({ wp: item.wp, status: 'done', moved: result.result?.moved?.length ?? 0 })
+            if (result.executed === true) results.push({ wp: item.wp, status: 'done', moved: result.result?.moved?.length ?? 0, freedBytes: result.result?.freedBytes ?? null })
             else if (result.exists === false) results.push({ wp: item.wp, status: 'already-absent' })
             else if ((result.result?.failed ?? []).length > 0) results.push({ wp: item.wp, status: 'failed', error: `could not migrate: ${result.result.failed.join(', ')}` })
             else results.push({ wp: item.wp, status: 'skipped', blocked: result.blocked })
@@ -923,6 +936,7 @@ export class TaskBoardService {
         skipped: results.filter((item) => item.status === 'skipped').length,
         failed: results.filter((item) => item.status === 'failed').length,
         alreadyAbsent: results.filter((item) => item.status === 'already-absent').length,
+        freedBytes: results.reduce((sum, item) => sum + (typeof item.freedBytes === 'number' ? item.freedBytes : 0), 0),
       }
       this.ctx?.logger?.info?.(`task-board: batch run ${planId} op=${plan.op} done=${summary.done} skipped=${summary.skipped} failed=${summary.failed}`)
       return { ok: true, executed: true, op: plan.op, planId, results, summary }
@@ -970,6 +984,7 @@ export class TaskBoardService {
       if (failed.length > 0) {
         return { ...plan, executed: false, result: { moved, failed } }
       }
+      const beforeRemove = await measureDirectory(plan.path)
       await removeWorktree({ repoPath: project.path, worktreePath: plan.path })
       const detached = []
       for (const item of plan.plan.sessions) {
@@ -999,7 +1014,7 @@ export class TaskBoardService {
       return {
         ...plan,
         executed: true,
-        result: { worktreeRemoved: !existsSync(plan.path), moved, detached, bindingCleared, branchRemoved, notes },
+        result: { worktreeRemoved: !existsSync(plan.path), moved, detached, bindingCleared, branchRemoved, notes, freedBytes: beforeRemove.complete === true ? beforeRemove.bytes : null },
       }
     } finally {
       release()

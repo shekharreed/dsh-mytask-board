@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, parseWorktreeList, pruneWorktrees, removeWorktree } from '../src/host/worktree.js'
+import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, measureCleanable, measureDirectory, parseWorktreeList, pruneWorktrees, removeWorktree } from '../src/host/worktree.js'
 
 async function repoFixture() {
   const dir = await mkdtemp(join(tmpdir(), 'wt-test-'))
@@ -253,6 +253,30 @@ test('cleanWorktree: removes ignored files but keeps the checkout and refuses a 
       cleanWorktree({ repoPath: fixture.repo, worktreePath: path }),
       (error) => error.code === 'invalid_input' && /uncommitted/.test(error.message),
     )
+  } finally {
+    await fixture.cleanup()
+  }
+})
+
+
+test('measurement: reports the bytes a clean or a drop would free', async () => {
+  const fixture = await repoFixture()
+  try {
+    await writeFile(join(fixture.repo, '.gitignore'), 'node_modules/\n')
+    fixture.git('add', '.gitignore')
+    fixture.git('commit', '-q', '-m', 'ignore deps')
+    const path = join(fixture.dir, 'wt-measure')
+    fixture.git('worktree', 'add', '-q', path, '-b', 'wp/measure', 'main')
+    await mkdir(join(path, 'node_modules'))
+    await writeFile(join(path, 'node_modules', 'big.bin'), Buffer.alloc(4096))
+
+    const whole = await measureDirectory(path)
+    assert.ok(whole.bytes >= 4096, `directory bytes ${whole.bytes}`)
+    assert.equal(whole.complete, true)
+
+    const cleanable = await measureCleanable({ worktreePath: path })
+    assert.ok(cleanable.bytes >= 4096, `cleanable bytes ${cleanable.bytes}`)
+    assert.equal(cleanable.complete, true)
   } finally {
     await fixture.cleanup()
   }

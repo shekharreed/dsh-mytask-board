@@ -9,8 +9,8 @@
 
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { realpath } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { BoardError } from '../core/board.js'
 
@@ -21,6 +21,7 @@ const SAFE_REF = /^[A-Za-z0-9._/-]+$/
 const SAFE_BRANCH = /^wp\/[a-z0-9-]+$/
 const DEFAULT_BASE = 'origin/main'
 const MAX_SAMPLE = 10
+const MEASURE_MAX_ENTRIES = 200_000
 
 /** @param {string} value */
 function safeRef(value) {
@@ -247,4 +248,69 @@ export async function deleteMergedBranch(input) {
 export async function pruneWorktrees(input) {
   await git(input.repoPath, ['worktree', 'prune'])
   return { pruned: true }
+}
+
+
+/**
+ * Total size of the regular files under one directory, without following
+ * symlinks. Bounded: a tree larger than the entry cap reports `complete:false`
+ * instead of stalling the request.
+ * @param {string} root
+ * @returns {Promise<{bytes: number, entries: number, complete: boolean}>}
+ */
+export async function measureDirectory(root) {
+  let bytes = 0
+  let entries = 0
+  let complete = true
+  const walk = async (dir) => {
+    let dirents
+    try { dirents = await readdir(dir, { withFileTypes: true }) } catch { complete = false; return }
+    for (const dirent of dirents) {
+      entries += 1
+      if (entries > MEASURE_MAX_ENTRIES) { complete = false; return }
+      const full = join(dir, dirent.name)
+      if (dirent.isSymbolicLink()) continue
+      if (dirent.isDirectory()) { await walk(full); continue }
+      try { bytes += (await lstat(full)).size } catch { complete = false }
+    }
+  }
+  await walk(root)
+  return { bytes, entries, complete }
+}
+
+/**
+ * Bytes `git clean -xdf` would delete in one worktree, measured from git's own
+ * dry-run listing so it follows the same ignore rules the action will use.
+ * @param {{worktreePath: string}} input
+ * @returns {Promise<{bytes: number, entries: number, complete: boolean}>}
+ */
+export async function measureCleanable(input) {
+  const output = await gitOrNull(input.worktreePath, ['clean', '-ndx'])
+  if (output === null) return { bytes: 0, entries: 0, complete: false }
+  let bytes = 0
+  let entries = 0
+  let complete = true
+  for (const raw of output.split('\n')) {
+    const line = raw.trim()
+    if (line === '' || !line.startsWith('Would remove ')) continue
+    let rel = line.slice('Would remove '.length)
+    if (rel.startsWith('"') && rel.endsWith('"')) rel = rel.slice(1, -1).replace(/\\"/g, '"')
+    const full = join(input.worktreePath, rel)
+    try {
+      const info = await lstat(full)
+      if (info.isDirectory()) {
+        const sub = await measureDirectory(full)
+        bytes += sub.bytes
+        entries += sub.entries
+        if (sub.complete !== true) complete = false
+      } else {
+        bytes += info.size
+        entries += 1
+      }
+    } catch {
+      complete = false
+    }
+    if (entries > MEASURE_MAX_ENTRIES) { complete = false; break }
+  }
+  return { bytes, entries, complete }
 }

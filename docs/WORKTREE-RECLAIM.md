@@ -172,9 +172,10 @@ G3/G4/G5 的检查全部只读；`git worktree list`、`status`、`rev-list` 都
     "branch": "keep"              // keep | delete
   },
   "blocked": [ { "code": "dirty", "message": "3 paths changed", "details": [" M a.ts"] } ],
+  "bytes": 438829056,           // 计划时测得的目录大小（walk 上限 20 万项）
   "executed": false,
   "result": null                 // 执行后：{ worktreeRemoved, sessionsMoved, sessionsDetached,
-                                 //            bindingCleared, branchRemoved, pruned }
+                                 //            bindingCleared, branchRemoved, pruned, freedBytes }
 }
 ```
 

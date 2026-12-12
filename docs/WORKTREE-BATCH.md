@@ -98,7 +98,8 @@ POST /api/task-board/action
     { "wp": "AL1-SQL-03", "path": "…", "relPath": "…",
       "eligible": false, "blocked": [{ "code": "dirty", "message": "13 uncommitted change(s)" }] }
   ],
-  "summary": { "total": 2, "eligible": 1, "blocked": 1, "ignoredFiles": 146 } }
+  "items": [ { "wp": "AL1-SQL-00a", "bytes": 438829056, "bytesComplete": true } ],
+  "summary": { "total": 2, "eligible": 1, "blocked": 1, "ignoredFiles": 146, "bytes": 438829056 } }
 ```
 
 ### 5.2 执行
@@ -119,7 +120,8 @@ POST /api/task-board/action
     { "wp": "AL1-SQL-03", "status": "skipped", "blocked": [{ "code": "dirty" }] },
     { "wp": "AL1-SQL-05", "status": "failed", "error": "git clean failed: …" }
   ],
-  "summary": { "done": 1, "skipped": 1, "failed": 1 } }
+  "results": [ { "wp": "AL1-SQL-00a", "status": "done", "freedBytes": 438829056 } ],
+  "summary": { "done": 1, "skipped": 1, "failed": 1, "freedBytes": 438829056 } }
 ```
 
 `status` 取值：`done` | `noop`（clean 后 0 个忽略文件）| `skipped`（资格不符，未动）| `failed`（执行报错）| `already-absent`（drop 时目录已不在）。
