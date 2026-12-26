@@ -148,6 +148,7 @@ export function emptyBoard(project = {}) {
     milestones: [],
     milestoneSessions: {},
     milestonePlans: {},
+    milestonePrs: {},
   }
 }
 
@@ -234,6 +235,67 @@ export function clearMilestoneSession(board, key) {
   const next = { ...board.milestoneSessions }
   delete next[key]
   return { ...board, revision: board.revision + 1, milestoneSessions: next }
+}
+
+/**
+ * Local links from a work package to a PR created for it. Like Session
+ * bindings this is a pointer, not a copy of issue/PR state: title, draft,
+ * checks and review are read from GitHub.
+ * @param {unknown} value
+ */
+export function normalizeMilestonePrs(value) {
+  if (value === null || typeof value !== 'object') return {}
+  const out = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof key !== 'string' || key === '') continue
+    if (entry === null || typeof entry !== 'object') continue
+    const number = entry.number
+    const url = typeof entry.url === 'string' ? entry.url.trim() : ''
+    if (!Number.isInteger(number) || number <= 0 || url === '') continue
+    out[key] = {
+      number,
+      url,
+      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
+    }
+  }
+  return out
+}
+
+/**
+ * Link one work package to the PR just created for it.
+ * @param {ReturnType<typeof emptyBoard>} board
+ * @param {string} key
+ * @param {{number: number, url: string, createdAt?: string}} pr
+ * @param {{now?: string}} [options]
+ */
+export function setMilestonePr(board, key, pr, options = {}) {
+  if (typeof key !== 'string' || key === '') throw new BoardError('invalid_input', 'milestone key is required')
+  if (pr === null || typeof pr !== 'object' || !Number.isInteger(pr.number) || pr.number <= 0) {
+    throw new BoardError('invalid_input', 'pr number must be a positive integer')
+  }
+  const url = typeof pr.url === 'string' ? pr.url.trim() : ''
+  if (url === '') throw new BoardError('invalid_input', 'pr url is required')
+  return {
+    ...board,
+    revision: board.revision + 1,
+    milestonePrs: {
+      ...(board.milestonePrs ?? {}),
+      [key]: {
+        number: pr.number,
+        url,
+        createdAt: options.now ?? pr.createdAt ?? new Date().toISOString(),
+      },
+    },
+  }
+}
+
+/** @param {ReturnType<typeof emptyBoard>} board @param {string} key */
+export function clearMilestonePr(board, key) {
+  const prs = board.milestonePrs ?? {}
+  if (prs[key] === undefined) return board
+  const next = { ...prs }
+  delete next[key]
+  return { ...board, revision: board.revision + 1, milestonePrs: next }
 }
 
 export const MAX_PLAN_NOTE = 2000
@@ -326,15 +388,21 @@ export function setMilestoneSnapshot(board, snapshot) {
 export function clearMilestone(board, key) {
   const nextMilestones = key === undefined ? [] : board.milestones.filter((item) => milestoneKey(item) !== key)
   const nextPlans = { ...(board.milestonePlans ?? {}) }
+  const nextPrs = { ...(board.milestonePrs ?? {}) }
   if (key === undefined) {
     for (const planKey of Object.keys(nextPlans)) delete nextPlans[planKey]
+    for (const prKey of Object.keys(nextPrs)) delete nextPrs[prKey]
   } else {
     delete nextPlans[key]
+    for (const prKey of Object.keys(nextPrs)) {
+      if (prKey.startsWith(`${key}:`)) delete nextPrs[prKey]
+    }
   }
   const changed = nextMilestones.length !== board.milestones.length
     || Object.keys(nextPlans).length !== Object.keys(board.milestonePlans ?? {}).length
+    || Object.keys(nextPrs).length !== Object.keys(board.milestonePrs ?? {}).length
   if (!changed) return board
-  return { ...board, revision: board.revision + 1, milestones: nextMilestones, milestonePlans: nextPlans }
+  return { ...board, revision: board.revision + 1, milestones: nextMilestones, milestonePlans: nextPlans, milestonePrs: nextPrs }
 }
 
 /** @param {unknown} value @param {string} [label] */
@@ -479,6 +547,7 @@ export function normalizeBoard(raw, project = {}) {
     milestones: normalizeMilestones(raw.milestones ?? raw.milestone ?? null),
     milestoneSessions: normalizeMilestoneSessions(raw.milestoneSessions),
     milestonePlans: normalizeMilestonePlans(raw.milestonePlans),
+    milestonePrs: normalizeMilestonePrs(raw.milestonePrs),
   }
 }
 

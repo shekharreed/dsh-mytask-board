@@ -7,6 +7,45 @@ import { buildSnapshot, milestoneKey, milestoneView } from '../src/core/mileston
 
 const NOW = '2026-12-08T06:00:00.000Z'
 
+/** Small JSON Schema checker for the subset used by this module's output schemas. */
+function schemaErrors(schema, value, path = '$') {
+  if (schema === undefined || schema === true) return []
+  if (schema === false) return [`${path}: not allowed`]
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return [`${path}: not in enum`]
+  if (schema.oneOf !== undefined) {
+    const matches = schema.oneOf.filter((branch) => schemaErrors(branch, value, path).length === 0)
+    return matches.length === 1 ? [] : [`${path}: expected exactly one oneOf branch, got ${matches.length}`]
+  }
+  const types = schema.type === undefined ? [] : (Array.isArray(schema.type) ? schema.type : [schema.type])
+  const hasType = (type) => type === 'integer' ? Number.isInteger(value)
+    : type === 'number' ? typeof value === 'number' && Number.isFinite(value)
+      : type === 'array' ? Array.isArray(value)
+        : type === 'null' ? value === null
+          : type === 'object' ? value !== null && typeof value === 'object' && !Array.isArray(value)
+            : typeof value === type
+  if (types.length > 0 && !types.some(hasType)) return [`${path}: expected ${types.join('|')}`]
+
+  const errors = []
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value, key)) errors.push(`${path}.${key}: required`)
+    }
+    const properties = schema.properties ?? {}
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) {
+        if (!Object.hasOwn(properties, key)) errors.push(`${path}.${key}: unexpected property`)
+      }
+    }
+    for (const [key, child] of Object.entries(properties)) {
+      if (Object.hasOwn(value, key)) errors.push(...schemaErrors(child, value[key], `${path}.${key}`))
+    }
+  }
+  if (Array.isArray(value) && schema.items !== undefined) {
+    value.forEach((entry, index) => errors.push(...schemaErrors(schema.items, entry, `${path}[${index}]`)))
+  }
+  return errors
+}
+
 function contract(fields) {
   const lines = [`wp: ${fields.wp}`]
   for (const [key, value] of Object.entries(fields)) {
@@ -93,6 +132,32 @@ test('milestone_status: reports gates, block reasons and branch', async () => {
   assert.match(text, /design branch: design/)
   assert.match(text, /AL1-A-00a \(owner gates unchecked: G1\)/)
   assert.match(text, /AL1-A-01 \(depends open: AL1-A-00a\)/)
+})
+
+test('milestone_status: returns otherIssues and satisfies the declared output schema', async () => {
+  const snapshot = buildSnapshot([
+    { number: 100, title: '[Closeout] notes', state: 'closed', body: 'no contract' },
+    { number: 83, title: '[BUG-P1] crash', state: 'open', body: 'no contract' },
+    issue(22, { wp: 'AL1-A-01' }),
+  ], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW })
+  const tool = harness(setMilestoneSnapshot(emptyBoard(), snapshot)).get('milestone_status')
+  const value = await tool.execute({}, exec)
+
+  assert.deepEqual(schemaErrors(tool.output.schema, value), [])
+  const row = value.milestones[0]
+  assert.equal(row.totals.issues, 3)
+  assert.equal(row.totals.wps, 1)
+  assert.equal(row.totals.other, 2)
+  assert.equal(row.totals.closed, 0, 'a closed non-WP issue is not a completed WP')
+  assert.deepEqual(row.otherIssues, [
+    { number: 83, title: '[BUG-P1] crash', state: 'open' },
+    { number: 100, title: '[Closeout] notes', state: 'closed' },
+  ])
+  assert.equal(row.wps.length, 1)
+
+  const text = tool.output.render({}, value)[0].text
+  assert.match(text, /wps=1 ready=1 blocked=0 closed=0 other=2 broken=0/)
+  assert.match(text, /other issues \(2\): #83 \[BUG-P1\] crash \[open\]; #100 \[Closeout\] notes \[closed\]/)
 })
 
 function detailBoard(design) {

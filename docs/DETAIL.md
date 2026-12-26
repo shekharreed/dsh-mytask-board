@@ -10,7 +10,7 @@ Per-workspace tasks for agent-assisted development. Each task has a status, tags
 - Documents live under `.dsh/tasks/docs/<task-id>/`; the task index lives in `.dsh/tasks/board.json`.
 - Status changes are explicit. The agent may advance a task to `review`; only the user can approve `done`.
 - Concurrent edits are protected by a file lock and per-task document hashes.
-- **Milestone** tab: link one or more GitHub milestones (`owner/repo` + number) and read their issues into cached snapshots. A selector switches between them; the **all** view tags every work package with its milestone. It shows work packages, block reasons (open dependencies, unchecked owner gates, a missing clause), the critical path, write-set conflicts, and contract defects. GitHub stays the source of truth; the board never writes back.
+- **Milestone** tab: link one or more GitHub milestones (`owner/repo` + number) and read their issues into cached snapshots. A selector switches between them; the **all** view tags every work package with its milestone. It shows work packages, block reasons (open dependencies, unchecked owner gates, a missing clause), the critical path, write-set conflicts, and contract defects. GitHub stays the source of truth for issue state; the board never edits issues. A separately confirmed **PR hand-off** can push the WP branch and create a PR from a WP card or its bound Session panel; see [PR-CREATION.md](PR-CREATION.md).
 - Each work package can emit **start commands** (branch, optional isolated worktree, design section, clause/oracle). They are printed and copied only — the plugin does not run git.
 - The agent can read the same view with the `milestone_status` tool.
 

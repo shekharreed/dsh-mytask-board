@@ -52,9 +52,10 @@ All derived fields are recomputed on read. The local execution plan is the one p
 
 | Field | Rule |
 |---|---|
-| `wps` | issues whose body carries a fenced YAML block with `wp:` |
-| `other` | mission / epic / bug rows without a contract — expected, not a defect |
+| `wps` | issues whose body carries a fenced YAML block with `wp:`; these alone form the execution graph |
+| `otherIssues` | sorted `{number,title,state}` inventory of mission / epic / bug / closeout rows without a contract — expected, not defects; read-only and outside the graph |
 | `broken` | a `[WP]` row whose contract is missing or unparsable — a defect, always surfaced |
+| `totals` | `{issues, wps, ready, blocked, closed, other, broken}`; `issues = wps + other + broken`, and `closed` counts closed WPs only (never non-WP issues) |
 | block reason | `depends open: …`, `owner gates unchecked: …`, `contract has no clause`, `dependency cycle` |
 | `criticalPath` | longest chain over `depends`, deterministic tie-break (length, terminal issue, full id sequence); cycle nodes excluded |
 | `order` | 1..N reading position: a valid local plan when present; otherwise the stable auto order (layer, critical path, unlock count, issue number; cycle nodes last) |
@@ -85,7 +86,7 @@ Failure mapping: invalid `owner/name` or milestone number → `400 INVALID_INPUT
 
 `milestone_status` is read-only. `milestone_sync` is the write tool for the GitHub refresh (the same Host operation as the tab's Sync button), and `milestone_plan` is the write tool for the local order (see below).
 
-**Summary** (`{}`) returns one row per linked milestone for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals, owner gates, `ready`, `criticalPath`, `collisions`, every blocked row with its reasons, and the full `wps` graph (`depends`, `blocks`, `openDeps`, `gatesUnchecked`, `externalDeps`, `ready`, `cycle`, `order`) plus `orderSource` and `plan`. The full graph is what an agent needs to propose an order. When nothing is linked it returns `linked: false` plus a hint, never an error.
+**Summary** (`{}`) returns one row per linked milestone for the calling workspace: repo/number/title/branch/fetchedAt, `stale`, totals, owner gates, `ready`, `criticalPath`, `collisions`, `otherIssues`, every blocked row with its reasons, and the full `wps` graph (`depends`, `blocks`, `openDeps`, `gatesUnchecked`, `externalDeps`, `ready`, `cycle`, `order`) plus `orderSource` and `plan`. The full graph is what an agent needs to propose an order; `otherIssues` is context only and never becomes a WP, dependency or completion denominator. The output schema is closed over these fields, so the producer mapping is explicit rather than spreading the view's `totals` wholesale. When nothing is linked it returns `linked: false` plus a hint, never an error.
 
 **Sync** (`milestone_sync`) — write tool. It calls the same `milestoneSync` Host operation as the tab's Sync button: fetch the milestone and its issues from GitHub and replace the local snapshot. Pass `repo` and `number` to sync one linked milestone; omit both when exactly one milestone is linked. It writes the local cache only; GitHub is not modified. Use it after an issue closes, a PR merges, or owner gates change, then read `milestone_status` for the refreshed readiness. A `gh` failure returns `UNAVAILABLE` (not `internal_error`).
 
@@ -214,7 +215,7 @@ Third top-level tab next to `board` and `map`. The tab has three order views:
 
 ```
 里程碑
-├─ 选择器：全部 N │ AL1 · 29 │ AL2 · 12 │ + 关联里程碑     ● = 已过期
+├─ 选择器：全部 29 工作包 · 15 其他 issue │ AL1 · 29 工作包 · 15 其他 issue │ AL2 · 12 工作包 │ + 关联里程碑     ● = 已过期
 ├─ 执行计划：AI · 2026-12-09 14:30 · 29 项       [同步] [编辑顺序] [恢复自动]
 │   排序理由：……（可展开）   ⚠ 缓存已过期 / 门禁未勾选提示
 ├─ 现在可开工：AL1-SQL-00a（按当前顺序）
@@ -223,6 +224,9 @@ Third top-level tab next to `board` and `map`. The tab has three order views:
 │   #1  AL1-SQL-00a  #22  CP  L1  [已完成]  依赖 无 · 解锁 SQL-00b, SQL-00
 │       门禁 G1☐ G3☐   [查看会话] [▾ 更多]
 │   #27 AL1-HOST-01  #25  CP  L15  依赖 API-04○ API-05○ … · 解锁 API-06
+├─ 其他 issue（非 WP） · 15                     [展开/收起]
+│   #83  [BUG] …                              待处理
+│   #100 [Closeout] …                         已关闭
 └─ 计划失效横幅（若有）：新增/删除 WP、依赖冲突 → 回退自动，旧 plan 保留可编辑
 ```
 
@@ -236,13 +240,14 @@ There is no worktree checkbox and no merge checkbox: the worktree is what the fl
 - **全部** mode keeps a summary per linked milestone; each milestone has its own plan and order. Do not merge unlike plans into one global order.
 - Each card shows `order`, `L<layer>`, `CP`, a `已完成` badge for a closed WP (dimmed row, no Start/Continue), `依赖` chips (`✓ 已完成` / `○ open` / `?` external), `解锁` chips, and structured blockers. The card's secondary facts (design, worktree, session) stay below; the primary action is Start/Continue for open WPs and View session/Copy brief for closed ones.
 - Done WPs are hidden by default; `显示已完成` reveals them; the plan still covers the full set, and the compact/summary header shows `已完成 N` next to `可开工` and `阻塞`.
+- `otherIssues` render in their own expanded-by-default section after the WP list, sorted by issue number, with a GitHub link, title and open/closed label. They are read-only (no Start, claim or PR actions), ignore the order views and WP filters, and are not hidden by `显示已完成`. When all WPs are closed and hidden, the completed-filter notice explains the empty WP list while this section remains visible; the selector appends the other-issue count when non-zero and the summary always shows both `工作包` and `其他 issue` counts.
 - The critical path strip is the derived longest chain (deterministic), even when the plan order differs; it is an insight, not the plan.
 - Filters: *可开工* answers "what now", *被阻塞* answers "what is stuck"; the count on the right is `shown / total`.
 - When a plan is invalid, the UI falls back to the auto order and keeps the stored plan for editing; it never silently rewrites the plan.
 
 ## 6. Non-goals
 
-- Writing to GitHub (comment, close, label) — out of scope for this tab.
+- Writing to GitHub issue state (comment, close, label) — out of scope for this tab. The separately scoped work-package PR hand-off ([PR-CREATION.md](PR-CREATION.md)) can push the WP branch and create a PR only after explicit user confirmation; it never writes issue state.
 - Switching the source checkout — work package work always happens in a new worktree, so the checkout you are reading this in keeps its branch.
 - Storing per-WP execution state — the local `milestonePlans` order is a planning decision (one list per milestone), not a copy of issue state; the board still owns no WP status.
 - Local dependency overrides that change `blocked` — depends stays GitHub-derived; P1 may add ordering-only constraints, clearly labelled, without a second blocked source.

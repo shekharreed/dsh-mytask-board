@@ -76,6 +76,7 @@ function view(overrides = {}) {
     criticalPath: ['AL1-A-01'],
     collisions: [{ a: 'AL1-A-01', b: 'AL1-A-02', files: ['x'] }],
     broken: [],
+    otherIssues: [],
     groups: [{ parent: 18, title: '[Epic] AL1-A', wps: ['AL1-A-01'], ready: 0, blocked: 1, layer: 1 }],
     wps: [{
       number: 22,
@@ -209,6 +210,40 @@ function findAll(node, predicate, out = []) {
   }
   return out
 }
+
+test('MilestoneTab: lists other issues while all closed WPs are hidden', async () => {
+  const mod = await loadClient()
+  const base = view()
+  const allDone = view({
+    totals: { issues: 3, wps: 1, ready: 0, blocked: 0, closed: 1, other: 2, broken: 0 },
+    wps: [{ ...base.wps[0], state: 'closed', ready: false }],
+    otherIssues: [
+      { number: 83, title: '[BUG-P1] crash', state: 'open' },
+      { number: 100, title: '[Closeout] notes', state: 'closed' },
+    ],
+  })
+  const element = mod.__test.MilestoneTab(props({ milestones: [allDone] }))
+  const text = flatten(element).join(' ')
+
+  assert.match(text, /milestoneOtherIssues/)
+  assert.match(text, /milestoneOtherHint/)
+  assert.match(text, /\[BUG-P1\] crash/)
+  assert.match(text, /milestoneIssueOpen/)
+  assert.match(text, /milestoneIssueClosed/)
+  assert.match(text, /milestoneAllDoneHidden/)
+  assert.match(text, /milestoneOtherCount/)
+  assert.doesNotMatch(text, /milestoneStart/)
+
+  const sections = findAll(element, (node) => node.type === 'section')
+  assert.equal(sections.length, 1)
+  assert.equal(sections[0].props['aria-label'], 'milestoneOtherIssues')
+  assert.equal(sections[0].props.children[0].props['aria-expanded'], true)
+  const links = findAll(element, (node) => node.type === 'a' && String(node.props.href).includes('github.com'))
+  assert.deepEqual(links.map((node) => node.props.href), [
+    'https://github.com/o/r/issues/83',
+    'https://github.com/o/r/issues/100',
+  ])
+})
 
 test('row: the batch checkbox is enabled only when the worktree exists', async () => {
   const mod = await loadClient()
@@ -388,4 +423,39 @@ test('MilestoneTab: a remembered auto mode does not hide an applied plan', async
   assert.match(text, /milestonePlanTitle/)
   assert.match(text, /plan wins/)
   assert.match(text, /#1 AL1-A-01/)
+})
+
+test('MilestoneTab: PR entry is contextual and a linked PR becomes View PR', async () => {
+  const mod = await loadClient()
+  const worktree = { path: '/w/repo/.dsh/worktrees/al1-a-01', relPath: '.dsh/worktrees/al1-a-01', exists: true }
+  const bound = { 'o/r#1:AL1-A-01': { sessionId: 'session-1' } }
+  const ready = row({ worktree })
+  let text = flatten(mod.__test.MilestoneTab(props({ milestones: [ready], milestoneSessions: bound }))).join(' ')
+  assert.match(text, /milestonePrCreate/)
+  assert.match(text, /milestonePrNone/)
+
+  const unbound = flatten(mod.__test.MilestoneTab(props({ milestones: [ready] }))).join(' ')
+  assert.doesNotMatch(unbound, /milestonePrCreate/, 'no direct entry before a Session/worktree exists')
+
+  const linked = row({ worktree, pr: { number: 99, url: 'https://github.com/o/r/pull/99', createdAt: '2026-12-25T00:00:00.000Z' } })
+  text = flatten(mod.__test.MilestoneTab(props({ milestones: [linked], milestoneSessions: bound }))).join(' ')
+  assert.match(text, /milestonePrView/)
+  assert.match(text, /#99/)
+  assert.doesNotMatch(text, /milestonePrCreate/)
+})
+
+test('PrDialog opens in its loading state and exposes a close target', async () => {
+  const mod = await loadClient()
+  let closed = false
+  const element = mod.__test.PrDialog({
+    t: T, workspaceId: 'ws-1', wp: { wp: 'AL1-A-01', number: 22 },
+    onClose: () => { closed = true }, onReload: () => {},
+  })
+  const text = flatten(element).join(' ')
+  assert.match(text, /milestonePrChecking/)
+  assert.match(text, /AL1-A-01/)
+  const close = findAll(element, (node) => node.props['aria-label'] === 'close')
+  assert.ok(close.length > 0)
+  close[0].props.onClick()
+  assert.equal(closed, true)
 })

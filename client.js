@@ -45,7 +45,8 @@ window.__ModuleLoader__.load({
         milestoneRepo: 'Repository (owner/name)', milestoneNumber: 'Milestone number', milestoneSync: 'Sync', milestoneClear: 'Unlink', milestoneSynced: 'Milestone snapshot refreshed.',
         milestoneFetched: 'Fetched', milestoneStale: 'stale', milestoneWps: 'work packages', milestoneReady: 'ready', milestoneBlocked: 'blocked', milestoneClosed: 'done',
         milestoneBroken: 'unparsable contracts', milestoneGates: 'Owner gates', milestoneBranch: 'Design branch', milestoneCritical: 'Critical path', milestoneCollisions: 'Write conflicts',
-        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneNeedsResync: 'This snapshot predates design-branch derivation — sync again before starting.', worktreeDir: 'Worktree directory', milestoneSessionOpened: 'Session opened', milestoneSessionReused: 'reused', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneViewSession: 'View session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied', milestonePlanTitle: 'Execution plan', milestonePlanStored: 'Saved plan', milestoneAutoTitle: 'Automatic dependency order', milestonePlanAi: 'AI', milestonePlanHuman: 'Manual', milestonePlanNone: 'No plan yet; showing the automatic dependency order.', milestonePlanInvalid: 'Plan is no longer valid; showing the automatic order', milestonePlanStale: 'Plan needs updating', milestoneEditOrder: 'Edit order', milestoneRestoreAuto: 'Use automatic order', milestoneFillAuto: 'Fill with automatic order', milestoneSavePlan: 'Save order', milestonePlanSaved: 'Execution plan saved.', milestonePlanCleared: 'Automatic order restored.', milestonePlanSaveFailed: 'Could not save the order.', milestonePlanEmpty: 'The order is empty.', milestonePlanUnknown: 'Unknown WP', milestonePlanDuplicate: 'Duplicate WP', milestonePlanMissing: 'Missing WP', milestonePlanViolation: 'Dependency order violation', milestonePlanNote: 'Why this order (optional)', milestonePlanHint: 'One WP per line, in execution order. The board rejects unknown/duplicate/missing WPs and dependency violations.', milestoneDepends: 'Depends', milestoneUnlocks: 'Unlocks', milestoneNoDepends: 'none', milestoneNoUnlocks: 'none', milestoneExternal: 'external', milestoneCycle: 'dependency cycle', milestoneNow: 'Start here', milestoneNoReady: 'Nothing ready', milestonePlanView: 'Plan', milestoneAutoView: 'Auto order', milestoneEpicView: 'By Epic', milestoneDepBlocked: 'dependency-blocked', milestoneGateBlocked: 'gate-blocked', milestoneStaleHint: 'The cache is stale; sync before relying on gates.', milestoneGateHint: 'If the gates are already checked on GitHub, sync the cache first.', milestonePlanOrderLabel: 'Order', milestoneShowDone: 'Show done', 'milestoneReclaim': 'Reclaim worktree…', milestoneReclaimPath: 'Path', milestoneReclaimMerged: 'Merged into {base}', milestoneReclaimUnmerged: '{n} unmerged commit(s)', milestoneReclaimSessions: 'Moves {moved} session(s), clears {blank} blank one(s)', milestoneReclaimIgnored: 'Removes {n} ignored file(s)', milestoneReclaimForce: 'Reclaim anyway (branch and commits kept)', milestoneReclaimBranch: 'Delete branch {branch} after reclaim', milestoneReclaimConfirm: 'Reclaim', milestoneReclaimDone: 'Worktree reclaimed', milestoneReclaimBlocked: 'Cannot reclaim', 'milestoneClean': 'Clean contents', milestoneCleanHint: 'Deletes ignored files such as node_modules; the checkout, the branch and every Session stay.', milestoneDrop: 'Delete worktree directory', milestoneDropWarn: 'No Session is migrated: their working directory will point at a path that no longer exists.', milestoneStorageDone: 'Done', milestoneStorageIgnored: 'Will delete {n} ignored file(s)', 'milestoneBatchSelected': 'Selected {n}', milestoneBatchClean: 'Batch clean', milestoneBatchDrop: 'Batch drop', milestoneBatchConfirm: 'Clean {n} item(s)', milestoneBatchConfirmDrop: 'Drop {n} item(s)', milestoneBatchAck: 'I understand these Sessions will lose their working directory', milestoneBatchTitle: 'Batch', milestoneBatchDone: 'Batch finished', milestoneBatchSessions: 'Sessions at risk: {n}', milestoneBatchClear: 'Clear', milestoneBatchLimit: 'At most 50 items', milestoneBatchEligible: 'eligible {n}', 'milestoneBatchReclaim': 'Batch reclaim', milestoneBatchConfirmReclaim: 'Reclaim {n} item(s)', milestoneBatchReclaimWarn: 'Moves the Sessions out first, then removes the worktree; the binding and the branch stay.', 'milestoneBytesWillFree': 'About {size} to free', milestoneBytesFreed: 'Freed {size}', milestoneNoClause: 'contract missing',
+        milestoneOtherIssues: 'Other issues (non-WP)', milestoneOtherCount: 'other issues', milestoneOtherHint: 'No wp: contract; not counted as work packages and excluded from dependencies, readiness and completion.', milestoneIssueOpen: 'open', milestoneIssueClosed: 'closed', milestoneAllDoneHidden: 'All {n} work packages are closed and hidden by the Show done toggle.',
+        milestoneAdd: 'Link milestone', milestoneSearch: 'Search work packages', milestoneEmptyFilter: 'Nothing matches this filter.', milestoneBrief: 'Work brief', milestoneWorktreeLabel: 'Worktree', milestoneSessionLabel: 'Session', milestoneWorktreeNone: 'not created', milestoneSessionNone: 'not bound', milestoneSessionBound: 'bound', milestoneWillCreate: 'Will create', milestoneBranchOf: 'branch', milestoneWorktreeFailed: 'Worktree failed', milestoneStart: 'Start', milestoneContinue: 'Continue', milestonePreparing: 'Preparing…', milestoneNeedsResync: 'This snapshot predates design-branch derivation — sync again before starting.', worktreeDir: 'Worktree directory', milestoneSessionOpened: 'Session opened', milestoneSessionReused: 'reused', milestoneMore: 'More', milestoneLess: 'Less', milestoneMenuSession: 'Session only', milestoneMenuClaim: 'Worktree only', milestoneMenuBrief: 'Copy brief', milestoneMenuCommands: 'Copy commands', milestoneStartSession: 'Start session', milestoneViewSession: 'View session', milestoneCreateWorktree: 'Create worktree', milestoneWorktreeCreated: 'Worktree created:', milestoneWorktreeExists: 'Worktree already there:', milestoneOpenSession: 'Open session', milestoneRefAuto: 'base derived from each issue', milestoneCp1Unavailable: 'ref unreachable', milestoneMergeDesign: 'Merge design branch', milestoneCheckDesign: 'Check design', milestoneDesignBase: 'Base', milestoneCheckedAt: 'checked', milestoneCp1Ok: 'design ok', milestoneCp1Absent: 'design not in base', milestoneCp1Drift: 'design changed', milestoneCp1Unpinned: 'no review anchor', milestoneCp1AnchorMissing: 'anchor unreachable', milestoneClaim: 'Start commands', milestoneHideCommands: 'Hide commands', milestoneWorktreeOption: 'Use an isolated worktree', milestoneCopy: 'Copy', milestoneCopied: 'Copied', milestonePlanTitle: 'Execution plan', milestonePlanStored: 'Saved plan', milestoneAutoTitle: 'Automatic dependency order', milestonePlanAi: 'AI', milestonePlanHuman: 'Manual', milestonePlanNone: 'No plan yet; showing the automatic dependency order.', milestonePlanInvalid: 'Plan is no longer valid; showing the automatic order', milestonePlanStale: 'Plan needs updating', milestoneEditOrder: 'Edit order', milestoneRestoreAuto: 'Use automatic order', milestoneFillAuto: 'Fill with automatic order', milestoneSavePlan: 'Save order', milestonePlanSaved: 'Execution plan saved.', milestonePlanCleared: 'Automatic order restored.', milestonePlanSaveFailed: 'Could not save the order.', milestonePlanEmpty: 'The order is empty.', milestonePlanUnknown: 'Unknown WP', milestonePlanDuplicate: 'Duplicate WP', milestonePlanMissing: 'Missing WP', milestonePlanViolation: 'Dependency order violation', milestonePlanNote: 'Why this order (optional)', milestonePlanHint: 'One WP per line, in execution order. The board rejects unknown/duplicate/missing WPs and dependency violations.', milestoneDepends: 'Depends', milestoneUnlocks: 'Unlocks', milestoneNoDepends: 'none', milestoneNoUnlocks: 'none', milestoneExternal: 'external', milestoneCycle: 'dependency cycle', milestoneNow: 'Start here', milestoneNoReady: 'Nothing ready', milestonePlanView: 'Plan', milestoneAutoView: 'Auto order', milestoneEpicView: 'By Epic', milestoneDepBlocked: 'dependency-blocked', milestoneGateBlocked: 'gate-blocked', milestoneStaleHint: 'The cache is stale; sync before relying on gates.', milestoneGateHint: 'If the gates are already checked on GitHub, sync the cache first.', milestonePlanOrderLabel: 'Order', milestoneShowDone: 'Show done', 'milestoneReclaim': 'Reclaim worktree…', milestoneReclaimPath: 'Path', milestoneReclaimMerged: 'Merged into {base}', milestoneReclaimUnmerged: '{n} unmerged commit(s)', milestoneReclaimSessions: 'Moves {moved} session(s), clears {blank} blank one(s)', milestoneReclaimIgnored: 'Removes {n} ignored file(s)', milestoneReclaimForce: 'Reclaim anyway (branch and commits kept)', milestoneReclaimBranch: 'Delete branch {branch} after reclaim', milestoneReclaimConfirm: 'Reclaim', milestoneReclaimDone: 'Worktree reclaimed', milestoneReclaimBlocked: 'Cannot reclaim', 'milestoneClean': 'Clean contents', milestoneCleanHint: 'Deletes ignored files such as node_modules; the checkout, the branch and every Session stay.', milestoneDrop: 'Delete worktree directory', milestoneDropWarn: 'No Session is migrated: their working directory will point at a path that no longer exists.', milestoneStorageDone: 'Done', milestoneStorageIgnored: 'Will delete {n} ignored file(s)', 'milestoneBatchSelected': 'Selected {n}', milestoneBatchClean: 'Batch clean', milestoneBatchDrop: 'Batch drop', milestoneBatchConfirm: 'Clean {n} item(s)', milestoneBatchConfirmDrop: 'Drop {n} item(s)', milestoneBatchAck: 'I understand these Sessions will lose their working directory', milestoneBatchTitle: 'Batch', milestoneBatchDone: 'Batch finished', milestoneBatchSessions: 'Sessions at risk: {n}', milestoneBatchClear: 'Clear', milestoneBatchLimit: 'At most 50 items', milestoneBatchEligible: 'eligible {n}', 'milestoneBatchReclaim': 'Batch reclaim', milestoneBatchConfirmReclaim: 'Reclaim {n} item(s)', milestoneBatchReclaimWarn: 'Moves the Sessions out first, then removes the worktree; the binding and the branch stay.', 'milestoneBytesWillFree': 'About {size} to free', milestoneBytesFreed: 'Freed {size}', milestoneNoClause: 'contract missing', milestonePrCreate: 'Create PR…', milestonePrView: 'View PR', milestonePrLabel: 'PR', milestonePrNone: 'not recorded', milestonePrTitle: 'Create pull request', milestonePrChecking: 'Checking the pull request plan…', milestonePrBlocked: 'Cannot create a PR yet', milestonePrBase: 'Base branch', milestonePrRefreshBase: 'Refresh base', milestonePrDraft: 'Create as a draft PR', milestonePrTitleLabel: 'PR title', milestonePrBodyLabel: 'PR body', milestonePrWarnings: 'Warnings — confirm each one', milestonePrSubmitPushDraft: 'Push and create draft PR', milestonePrSubmitDraft: 'Create draft PR', milestonePrSubmitPush: 'Push and create PR', milestonePrSubmit: 'Create PR', milestonePrSubmitting: 'Creating PR…', milestonePrConflict: 'The work package changed since the plan; checked again.', milestonePrCreated: 'PR #{number} created', milestonePrOpen: 'Open PR', milestonePrMeta: '{branch} → {base} · {commits} commit(s) · {files} file(s)', milestonePrPushNeeded: 'The branch will be pushed to origin.', milestonePrRetry: 'Check again', milestonePrSection: 'Work package', milestonePrCommits: 'Commits', milestonePrFiles: 'Changed files',
       },
       zh: {
         panel: '任务', title: '任务看板', refresh: '刷新', newTask: '新建任务', search: '搜索任务', tags: '标签', sort: '排序', sortManual: '手动', sortUpdated: '更新', sortCreated: '创建', sortPriority: '优先级', clear: '清除', createOnly: '创建', createAndStart: '创建并打开', independentSession: '独立会话', boardTab: '看板', mapTab: '项目能力地图', mapTitle: '项目能力地图', mapEmptyTitle: '关联项目能力地图', mapEmptyHint: '可选。关联项目内的一个 HTML 文件，例如 docs/architecture/parity/capability-map.html。文件在沙箱中展示，不能访问看板数据。', mapPathLabel: 'HTML 路径', mapPathPlaceholder: 'docs/architecture/parity/capability-map.html', mapLink: '关联', mapChange: '更换', mapUnlink: '解除关联', mapReload: '重新加载', mapOpenNew: '新标签页打开', mapUnavailable: '关联的能力地图不可用。', mapPathRequired: '请填写 HTML 路径。', mapLinkHint: '相对项目根目录；仅 .html/.htm；最大 5 MiB。', mapSandbox: '沙箱预览', titleLabel: '标题', descriptionLabel: '描述', tagsLabel: '标签（逗号分隔）', priorityLabel: '优先级', backgroundLabel: '初始背景', planLabel: '初始方案', cancel: '取消', empty: '还没有任务。在对话里让 AI 把要做的事列为任务。',
@@ -67,7 +68,8 @@ window.__ModuleLoader__.load({
         milestoneRepo: '仓库（owner/name）', milestoneNumber: '里程碑编号', milestoneSync: '同步', milestoneClear: '取消关联', milestoneSynced: '里程碑快照已刷新。',
         milestoneFetched: '抓取于', milestoneStale: '已过期', milestoneWps: '工作包', milestoneReady: '可开工', milestoneBlocked: '阻塞', milestoneClosed: '已完成',
         milestoneBroken: '契约不可解析', milestoneGates: 'Owner gates', milestoneBranch: '设计分支', milestoneCritical: '关键路径', milestoneCollisions: '写集冲突',
-        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneNeedsResync: '当前快照早于“设计分支自动派生”，请重新同步后再开工。', worktreeDir: '工作区目录', milestoneSessionOpened: '会话已打开', milestoneSessionReused: '复用已有会话', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneViewSession: '查看会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制', milestonePlanTitle: '执行计划', milestonePlanStored: '已保存计划', milestoneAutoTitle: '按依赖自动排序', milestonePlanAi: 'AI', milestonePlanHuman: '手动', milestonePlanNone: '还没有执行计划，当前按依赖自动排序。', milestonePlanInvalid: '计划已失效，当前按依赖自动排序', milestonePlanStale: '计划需要更新', milestoneEditOrder: '编辑顺序', milestoneRestoreAuto: '恢复自动顺序', milestoneFillAuto: '填入自动顺序', milestoneSavePlan: '保存顺序', milestonePlanSaved: '执行计划已保存。', milestonePlanCleared: '已恢复自动顺序。', milestonePlanSaveFailed: '保存顺序失败。', milestonePlanEmpty: '顺序为空。', milestonePlanUnknown: '未知 WP', milestonePlanDuplicate: '重复的 WP', milestonePlanMissing: '缺少 WP', milestonePlanViolation: '依赖顺序冲突', milestonePlanNote: '排序理由（可选）', milestonePlanHint: '每行一个 WP，按执行顺序。看板会拒绝未知/重复/缺失的 WP 和依赖顺序冲突。', milestoneDepends: '依赖', milestoneUnlocks: '解锁', milestoneNoDepends: '无', milestoneNoUnlocks: '无', milestoneExternal: '外部', milestoneCycle: '依赖成环', milestoneNow: '现在可开工', milestoneNoReady: '暂无可开工', milestonePlanView: '执行计划', milestoneAutoView: '按依赖自动', milestoneEpicView: '按 Epic', milestoneDepBlocked: '有依赖未完成', milestoneGateBlocked: '有门禁未勾选', milestoneStaleHint: '缓存已过期；先同步再判断门禁。', milestoneGateHint: '如果 GitHub 上已勾选门禁，先同步缓存。', milestonePlanOrderLabel: '顺序', milestoneShowDone: '显示已完成', 'milestoneReclaim': '回收工作区…', milestoneReclaimPath: '路径', milestoneReclaimMerged: '已并入 {base}', milestoneReclaimUnmerged: '还有 {n} 个未合并提交', milestoneReclaimSessions: '将迁移 {moved} 个会话、清理 {blank} 个空白会话', milestoneReclaimIgnored: '将删除 {n} 个忽略文件', milestoneReclaimForce: '仍要回收（分支与提交保留）', milestoneReclaimBranch: '回收后删除分支 {branch}', milestoneReclaimConfirm: '确认回收', milestoneReclaimDone: '工作区已回收', milestoneReclaimBlocked: '无法回收', 'milestoneClean': '清理目录内容', milestoneCleanHint: '删除 node_modules 等忽略文件；工作树、分支与会话都保留。', milestoneDrop: '彻底删除工作目录', milestoneDropWarn: '不迁移任何会话：相关会话的工作目录将指向一个不存在的路径。', milestoneStorageDone: '已处理', milestoneStorageIgnored: '将删除 {n} 个忽略文件', 'milestoneBatchSelected': '已选 {n}', milestoneBatchClean: '批量清理', milestoneBatchDrop: '批量删除', milestoneBatchConfirm: '确认清理 {n} 项', milestoneBatchConfirmDrop: '确认删除 {n} 项', milestoneBatchAck: '我确认这些会话将失去工作目录', milestoneBatchTitle: '批量', milestoneBatchDone: '批量处理完成', milestoneBatchSessions: '受影响会话：{n}', milestoneBatchClear: '清空', milestoneBatchLimit: '最多 50 项', milestoneBatchEligible: '可执行 {n}', 'milestoneBatchReclaim': '批量回收', milestoneBatchConfirmReclaim: '确认回收 {n} 项', milestoneBatchReclaimWarn: '会先把会话迁移到工作区根，再删除工作目录；绑定与分支保留。', 'milestoneBytesWillFree': '预计释放 {size}', milestoneBytesFreed: '释放 {size}', milestoneNoClause: '契约缺失',
+        milestoneOtherIssues: '其他 issue（非 WP）', milestoneOtherCount: '其他 issue', milestoneOtherHint: '没有 wp: 合同，不算工作包，不参与依赖、就绪度与完成度。', milestoneIssueOpen: '待处理', milestoneIssueClosed: '已关闭', milestoneAllDoneHidden: '{n} 个工作包均已完成，当前已被“显示已完成”筛选隐藏。',
+        milestoneAdd: '关联里程碑', milestoneSearch: '搜索工作包或标题', milestoneEmptyFilter: '当前筛选没有匹配项。', milestoneBrief: '开工简报', milestoneWorktreeLabel: '工作区', milestoneSessionLabel: '会话', milestoneWorktreeNone: '未创建', milestoneSessionNone: '未绑定', milestoneSessionBound: '已绑定', milestoneWillCreate: '将创建', milestoneBranchOf: '分支', milestoneWorktreeFailed: '工作区创建失败', milestoneStart: '开工', milestoneContinue: '继续', milestonePreparing: '准备中…', milestoneNeedsResync: '当前快照早于“设计分支自动派生”，请重新同步后再开工。', worktreeDir: '工作区目录', milestoneSessionOpened: '会话已打开', milestoneSessionReused: '复用已有会话', milestoneMore: '更多', milestoneLess: '收起', milestoneMenuSession: '只开会话', milestoneMenuClaim: '只建工作区', milestoneMenuBrief: '复制开工简报', milestoneMenuCommands: '复制命令', milestoneStartSession: '开工会话', milestoneViewSession: '查看会话', milestoneCreateWorktree: '创建工作区', milestoneWorktreeCreated: '已创建工作区：', milestoneWorktreeExists: '工作区已存在：', milestoneOpenSession: '打开会话', milestoneRefAuto: '基线按 issue 自动派生', milestoneCp1Unavailable: '基线不可达', milestoneMergeDesign: '先合并设计分支', milestoneCheckDesign: '检查设计', milestoneDesignBase: '基线', milestoneCheckedAt: '已检查', milestoneCp1Ok: '设计正常', milestoneCp1Absent: '设计未落地', milestoneCp1Drift: '设计已变更', milestoneCp1Unpinned: '无评审锚点', milestoneCp1AnchorMissing: '锚点不可达', milestoneClaim: '准备开工', milestoneHideCommands: '收起命令', milestoneWorktreeOption: '使用独立 worktree', milestoneCopy: '复制', milestoneCopied: '已复制', milestonePlanTitle: '执行计划', milestonePlanStored: '已保存计划', milestoneAutoTitle: '按依赖自动排序', milestonePlanAi: 'AI', milestonePlanHuman: '手动', milestonePlanNone: '还没有执行计划，当前按依赖自动排序。', milestonePlanInvalid: '计划已失效，当前按依赖自动排序', milestonePlanStale: '计划需要更新', milestoneEditOrder: '编辑顺序', milestoneRestoreAuto: '恢复自动顺序', milestoneFillAuto: '填入自动顺序', milestoneSavePlan: '保存顺序', milestonePlanSaved: '执行计划已保存。', milestonePlanCleared: '已恢复自动顺序。', milestonePlanSaveFailed: '保存顺序失败。', milestonePlanEmpty: '顺序为空。', milestonePlanUnknown: '未知 WP', milestonePlanDuplicate: '重复的 WP', milestonePlanMissing: '缺少 WP', milestonePlanViolation: '依赖顺序冲突', milestonePlanNote: '排序理由（可选）', milestonePlanHint: '每行一个 WP，按执行顺序。看板会拒绝未知/重复/缺失的 WP 和依赖顺序冲突。', milestoneDepends: '依赖', milestoneUnlocks: '解锁', milestoneNoDepends: '无', milestoneNoUnlocks: '无', milestoneExternal: '外部', milestoneCycle: '依赖成环', milestoneNow: '现在可开工', milestoneNoReady: '暂无可开工', milestonePlanView: '执行计划', milestoneAutoView: '按依赖自动', milestoneEpicView: '按 Epic', milestoneDepBlocked: '有依赖未完成', milestoneGateBlocked: '有门禁未勾选', milestoneStaleHint: '缓存已过期；先同步再判断门禁。', milestoneGateHint: '如果 GitHub 上已勾选门禁，先同步缓存。', milestonePlanOrderLabel: '顺序', milestoneShowDone: '显示已完成', 'milestoneReclaim': '回收工作区…', milestoneReclaimPath: '路径', milestoneReclaimMerged: '已并入 {base}', milestoneReclaimUnmerged: '还有 {n} 个未合并提交', milestoneReclaimSessions: '将迁移 {moved} 个会话、清理 {blank} 个空白会话', milestoneReclaimIgnored: '将删除 {n} 个忽略文件', milestoneReclaimForce: '仍要回收（分支与提交保留）', milestoneReclaimBranch: '回收后删除分支 {branch}', milestoneReclaimConfirm: '确认回收', milestoneReclaimDone: '工作区已回收', milestoneReclaimBlocked: '无法回收', 'milestoneClean': '清理目录内容', milestoneCleanHint: '删除 node_modules 等忽略文件；工作树、分支与会话都保留。', milestoneDrop: '彻底删除工作目录', milestoneDropWarn: '不迁移任何会话：相关会话的工作目录将指向一个不存在的路径。', milestoneStorageDone: '已处理', milestoneStorageIgnored: '将删除 {n} 个忽略文件', 'milestoneBatchSelected': '已选 {n}', milestoneBatchClean: '批量清理', milestoneBatchDrop: '批量删除', milestoneBatchConfirm: '确认清理 {n} 项', milestoneBatchConfirmDrop: '确认删除 {n} 项', milestoneBatchAck: '我确认这些会话将失去工作目录', milestoneBatchTitle: '批量', milestoneBatchDone: '批量处理完成', milestoneBatchSessions: '受影响会话：{n}', milestoneBatchClear: '清空', milestoneBatchLimit: '最多 50 项', milestoneBatchEligible: '可执行 {n}', 'milestoneBatchReclaim': '批量回收', milestoneBatchConfirmReclaim: '确认回收 {n} 项', milestoneBatchReclaimWarn: '会先把会话迁移到工作区根，再删除工作目录；绑定与分支保留。', 'milestoneBytesWillFree': '预计释放 {size}', milestoneBytesFreed: '释放 {size}', milestoneNoClause: '契约缺失', milestonePrCreate: '创建 PR…', milestonePrView: '查看 PR', milestonePrLabel: 'PR', milestonePrNone: '未记录', milestonePrTitle: '创建 PR', milestonePrChecking: '正在检查 PR 计划…', milestonePrBlocked: '还不能创建 PR', milestonePrBase: '目标分支', milestonePrRefreshBase: '刷新基线', milestonePrDraft: '创建为草稿 PR', milestonePrTitleLabel: 'PR 标题', milestonePrBodyLabel: 'PR 正文', milestonePrWarnings: '警告 — 请逐项确认', milestonePrSubmitPushDraft: '推送并创建草稿 PR', milestonePrSubmitDraft: '创建草稿 PR', milestonePrSubmitPush: '推送并创建 PR', milestonePrSubmit: '创建 PR', milestonePrSubmitting: '正在创建 PR…', milestonePrConflict: '工作包在计划后发生了变化，已重新检查。', milestonePrCreated: 'PR #{number} 已创建', milestonePrOpen: '打开 PR', milestonePrMeta: '{branch} → {base} · {commits} 个提交 · {files} 个文件', milestonePrPushNeeded: '将把分支推送到 origin。', milestonePrRetry: '重新检查', milestonePrSection: '工作包', milestonePrCommits: '提交', milestonePrFiles: '改动文件',
       },
     }
 
@@ -635,6 +637,187 @@ window.__ModuleLoader__.load({
       return `${size >= 10 ? Math.round(size) : size.toFixed(1)} ${units[index]}`
     }
 
+    /**
+     * One shared confirm surface for both PR entry points. It is the only
+     * place a user can make the GitHub write; the cards/section merely open it.
+     */
+    function PrDialog(props) {
+      const { t, workspaceId, wp, onClose, onReload } = props
+      const wpId = typeof wp === 'string' ? wp : (wp?.wp ?? '')
+      const [plan, setPlan] = useState(null)
+      const [loading, setLoading] = useState(true)
+      const [error, setError] = useState('')
+      const [title, setTitle] = useState('')
+      const [body, setBody] = useState('')
+      const [draft, setDraft] = useState(true)
+      const [acked, setAcked] = useState([])
+      const [busy, setBusy] = useState(false)
+      const [created, setCreated] = useState(null)
+      const [copied, setCopied] = useState(false)
+
+      const loadPlan = useCallback(async (options = {}) => {
+        if (!workspaceId || wpId === '') { setLoading(false); return }
+        setLoading(true)
+        setError('')
+        setCreated(null)
+        setCopied(false)
+        try {
+          const payload = { wp: wpId }
+          if (typeof options.base === 'string' && options.base !== '') payload.base = options.base
+          if (options.refreshBase === true) payload.refreshBase = true
+          const next = await apiAction(workspaceId, 'milestone.prPlan', payload)
+          setPlan(next)
+          setTitle(typeof next.title === 'string' ? next.title : '')
+          setBody(typeof next.body === 'string' ? next.body : '')
+          setDraft(next.draft !== false)
+          setAcked([])
+        } catch (reason) {
+          setPlan(null)
+          setError(reason?.message ?? t('actionFailed'))
+        } finally {
+          setLoading(false)
+        }
+      }, [workspaceId, wpId])
+      useEffect(() => { void loadPlan() }, [loadPlan])
+
+      const dialogCard = {
+        width: 'min(760px, 100vw)', maxHeight: '100vh', overflow: 'auto',
+        background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)',
+        border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px',
+        padding: '16px 18px', boxSizing: 'border-box', boxShadow: '0 18px 48px rgba(0,0,0,0.28)',
+      }
+      const inputStyle = {
+        width: '100%', boxSizing: 'border-box', padding: '6px 8px', borderRadius: '6px',
+        border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-base)',
+        color: 'var(--dsw-alias-label-primary)', fontSize: 'var(--dsh-content-font-size, 14px)', lineHeight: '22px',
+      }
+      const smallText = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
+      const dangerText = { ...smallText, color: 'var(--dsw-alias-state-error-primary)' }
+      const warnings = Array.isArray(plan?.warnings) ? plan.warnings : []
+      const ackedAll = warnings.every((item) => acked.includes(item.code))
+      const toggleAck = (code) => setAcked((current) => current.includes(code) ? current.filter((item) => item !== code) : [...current, code])
+      const openUrl = (url) => { try { window.open(url, '_blank', 'noopener') } catch { /* popup blocked; the URL is visible */ } }
+      const copyDraft = async () => {
+        try {
+          await navigator.clipboard.writeText(`${title}\n\n${body}`)
+          setCopied(true)
+        } catch {
+          setCopied(false)
+        }
+      }
+      const close = () => { if (!busy) onClose?.() }
+      const submit = async () => {
+        if (busy || plan === null || typeof plan.planId !== 'string' || title.trim() === '' || !ackedAll) return
+        setBusy(true)
+        setError('')
+        try {
+          const result = await apiAction(workspaceId, 'milestone.prCreate', {
+            wp: wpId, planId: plan.planId, title: title.trim(), body, draft,
+            acknowledgedWarnings: warnings.map((item) => item.code).filter((code) => acked.includes(code)),
+          })
+          setCreated(result)
+          if (typeof onReload === 'function') onReload()
+        } catch (reason) {
+          if (reason?.code === 'CONFLICT') {
+            await loadPlan({ base: plan.base?.name })
+            setError(t('milestonePrConflict'))
+          } else {
+            setError(reason?.message ?? t('actionFailed'))
+          }
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const header = h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' } },
+        h('div', { style: { flex: '1' } },
+          h('h2', { style: { margin: 0, fontSize: '16px', lineHeight: '24px', fontWeight: 500 } }, t('milestonePrTitle')),
+          h('div', { style: smallText }, `${wpId}${wp?.number ? ` · #${wp.number}` : ''}`)),
+        h('button', {
+          type: 'button', onClick: close, disabled: busy, 'aria-label': t('close'),
+          style: { border: '1px solid var(--dsw-alias-border-l1)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', borderRadius: '6px', padding: '2px 8px', cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.55 : 1 },
+        }, '×'))
+      const overlay = (content) => h('div', {
+        style: { position: 'fixed', inset: 0, zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.35)', padding: '16px' },
+        onMouseDown: (event) => { if (event.target === event.currentTarget) close() },
+      }, h('div', { role: 'dialog', 'aria-label': t('milestonePrTitle'), style: dialogCard }, header, content))
+
+      if (loading) return overlay(h('div', { style: smallText }, t('milestonePrChecking')))
+      if (created !== null) {
+        return overlay(h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+          h('div', { style: { fontWeight: 600 } }, t('milestonePrCreated').replace('{number}', String(created.pr?.number ?? ''))),
+          h('div', { style: { ...smallText, wordBreak: 'break-all' } }, created.pr?.url ?? ''),
+          (created.warnings ?? []).map((item) => h('div', { key: item.code, style: dangerText }, `${item.code}: ${item.message}`)),
+          h('div', { style: { display: 'flex', gap: '6px', justifyContent: 'flex-end', marginTop: '6px' } },
+            h(ActionButton, { primary: true, onClick: () => openUrl(created.pr?.url ?? '') }, t('milestonePrOpen')),
+            h(ActionButton, { onClick: onClose }, t('close')))))
+      }
+      if (plan === null) {
+        return overlay(h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+          h('div', { style: dangerText, role: 'alert' }, error === '' ? t('actionFailed') : error),
+          h('div', { style: { display: 'flex', gap: '6px', justifyContent: 'flex-end' } },
+            h(ActionButton, { onClick: () => { void loadPlan() } }, t('milestonePrRetry')),
+            h(ActionButton, { onClick: onClose }, t('close')))))
+      }
+
+      if (Array.isArray(plan.blocked) && plan.blocked.length > 0) {
+        return overlay(h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
+          h('div', { style: { fontWeight: 600 } }, t('milestonePrBlocked')),
+          plan.blocked.map((item) => h('div', { key: item.code, style: dangerText }, `${item.code}: ${item.message}`)),
+          plan.existingPr ? h('div', null, h(ActionButton, { primary: true, onClick: () => openUrl(plan.existingPr.url) }, `${t('milestonePrView')} #${plan.existingPr.number}`)) : null,
+          h('div', { style: { display: 'flex', gap: '6px', justifyContent: 'flex-end', marginTop: '6px' } },
+            h(ActionButton, { onClick: () => { void loadPlan({ base: plan.base?.name }) } }, t('milestonePrRetry')),
+            h(ActionButton, { onClick: onClose }, t('close')))))
+      }
+
+      const warningView = warnings.length === 0 ? null : h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+        h('div', { style: { ...smallText, fontWeight: 600, color: 'var(--dsw-alias-state-warn-primary)' } }, t('milestonePrWarnings')),
+        warnings.map((item) => h('label', { key: item.code, style: { ...smallText, display: 'flex', gap: '6px', alignItems: 'flex-start' } },
+          h('input', { type: 'checkbox', checked: acked.includes(item.code), onChange: () => toggleAck(item.code), 'aria-label': item.message }),
+          h('span', null, `${item.code}: ${item.message}`))),
+        plan.files?.outsideWriteSet?.length > 0 ? h('div', { style: smallText }, plan.files.outsideWriteSet.join(', ')) : null)
+      const baseLabel = h('label', { style: smallText }, `${t('milestonePrBase')} `,
+        h('select', {
+          value: plan.base?.name ?? '', disabled: busy,
+          onChange: (event) => { void loadPlan({ base: event.target.value }) },
+          style: { ...inputStyle, width: 'auto', display: 'inline-block' },
+        }, (plan.bases ?? []).map((name) => h('option', { key: name, value: name }, name))))
+      const submitLabel = busy ? t('milestonePrSubmitting') : (plan.push?.needed === true
+        ? (draft ? t('milestonePrSubmitPushDraft') : t('milestonePrSubmitPush'))
+        : (draft ? t('milestonePrSubmitDraft') : t('milestonePrSubmit')))
+      const metaLine = t('milestonePrMeta')
+        .replace('{branch}', plan.branch ?? '').replace('{base}', plan.base?.name ?? '')
+        .replace('{commits}', String(plan.commits?.count ?? 0)).replace('{files}', String(plan.files?.changed ?? 0))
+      const changesView = h('details', { style: smallText },
+        h('summary', { style: { cursor: 'pointer' } }, `${t('milestonePrCommits')} (${plan.commits?.count ?? 0}) · ${t('milestonePrFiles')} (${plan.files?.changed ?? 0})`),
+        h('div', { style: { maxHeight: '120px', overflow: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', marginTop: '4px' } },
+          ...(plan.commits?.sample ?? []).map((item) => h('div', { key: item.sha }, `${String(item.sha).slice(0, 7)} ${item.subject ?? ''}`)),
+          ...(plan.files?.sample ?? []).map((item) => h('div', { key: `file:${item.path}` }, `${item.status} ${item.path}`))),
+        plan.files?.outsideWriteSetTotal > plan.files?.outsideWriteSet?.length
+          ? h('div', { style: smallText }, `+${plan.files.outsideWriteSetTotal - plan.files.outsideWriteSet.length}`)
+          : null)
+      return overlay(h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+        error === '' ? null : h('div', { style: dangerText, role: 'alert' }, error),
+        h('div', { style: smallText }, metaLine),
+        changesView,
+        h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+          baseLabel,
+          plan.base?.stale === true ? h(ActionButton, { disabled: busy, onClick: () => { void loadPlan({ base: plan.base?.name, refreshBase: true }) } }, t('milestonePrRefreshBase')) : null),
+        plan.push?.needed === true ? h('div', { style: smallText }, t('milestonePrPushNeeded')) : null,
+        warningView,
+        h('label', { style: smallText }, t('milestonePrTitleLabel'),
+          h('input', { value: title, maxLength: 256, disabled: busy, onChange: (event) => setTitle(event.target.value), style: { ...inputStyle, marginTop: '3px' } })),
+        h('label', { style: smallText }, t('milestonePrBodyLabel'),
+          h('textarea', { value: body, rows: 14, disabled: busy, onChange: (event) => setBody(event.target.value), spellCheck: false, style: { ...inputStyle, marginTop: '3px', resize: 'vertical', fontFamily: 'var(--dsh-code-font-family, monospace)', fontSize: 'var(--dsh-code-font-size, 11px)', lineHeight: '18px' } })),
+        h('label', { style: smallText },
+          h('input', { type: 'checkbox', checked: draft, disabled: busy, onChange: (event) => setDraft(event.target.checked) }),
+          ` ${t('milestonePrDraft')}`),
+        h('div', { style: { display: 'flex', gap: '6px', justifyContent: 'flex-end', marginTop: '4px' } },
+          h(ActionButton, { onClick: () => { void copyDraft() }, disabled: busy }, copied ? t('milestoneCopied') : t('milestoneCopy')),
+          h(ActionButton, { onClick: onClose, disabled: busy }, t('cancel')),
+          h(ActionButton, { primary: true, disabled: busy || title.trim() === '' || !ackedAll, onClick: () => { void submit() } }, submitLabel))))
+    }
+
     function MilestoneTab(props) {
       const { t, milestones, repo, number, busy, error, designCheck, designBusy, designError, milestoneSessions, onRepo, onNumber, onSync, onClear, onCheckDesign, onBrief, onOpenSession, onClaim, onStart, onPlan, showDone: initialShowDone, workspaceId, onReload, onToast } = props
       const [selected, setSelected] = useState('')
@@ -659,8 +842,10 @@ window.__ModuleLoader__.load({
       const [storage, setStorage] = useState(null)
       const [batchSelected, setBatchSelected] = useState([])
       const [batch, setBatch] = useState(null)
+      const [prWp, setPrWp] = useState(null)
       useEffect(() => { rememberMilestoneMode(orderMode) }, [orderMode])
       useEffect(() => { setBatchSelected([]) }, [workspaceId, filter, search, orderMode])
+      useEffect(() => { setPrWp(null) }, [workspaceId])
 
       const card = { background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '10px', padding: '12px 14px' }
       const small = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
@@ -731,13 +916,14 @@ window.__ModuleLoader__.load({
             h('div', { style: small }, t('milestoneEmptyHint'))))
       }
 
+      const allOther = milestones.reduce((sum, item) => sum + item.totals.other, 0)
       const selector = h('div', { style: { ...row, marginBottom: '10px' } },
         h('button', { type: 'button', 'aria-pressed': selected === '', onClick: () => setSelected(''), style: chip(selected === '') },
-          `${t('milestoneAll')} ${milestones.reduce((sum, item) => sum + item.totals.wps, 0)}`),
+          `${t('milestoneAll')} ${milestones.reduce((sum, item) => sum + item.totals.wps, 0)} ${t('milestoneWps')}${allOther > 0 ? ` \u00b7 ${allOther} ${t('milestoneOtherCount')}` : ''}`),
         milestones.map((item) => h('button', {
           key: keyOf(item), type: 'button', 'aria-pressed': selected === keyOf(item),
           onClick: () => setSelected(keyOf(item)), style: chip(selected === keyOf(item)),
-        }, `${item.title || keyOf(item)} · ${item.totals.wps}`, item.stale ? ' \u25cf' : '')),
+        }, `${item.title || keyOf(item)} · ${item.totals.wps} ${t('milestoneWps')}${item.totals.other > 0 ? ` · ${item.totals.other} ${t('milestoneOtherCount')}` : ''}`, item.stale ? ' \u25cf' : '')),
         h('button', { type: 'button', onClick: () => setFormOpen(!formOpen), style: chip(formOpen) }, `+ ${t('milestoneAdd')}`))
 
       const summaryOf = (item) => h('div', { key: keyOf(item), style: { ...card, marginBottom: '8px' } },
@@ -752,6 +938,7 @@ window.__ModuleLoader__.load({
           h('span', null, `${t('milestoneReady')} ${item.totals.ready}`),
           h('span', null, `${t('milestoneBlocked')} ${item.totals.blocked}`),
           h('span', null, `${t('milestoneClosed')} ${item.totals.closed}`),
+          h('span', null, `${t('milestoneOtherCount')} ${item.totals.other}`),
           item.totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${item.totals.broken}`) : null),
         h('div', { style: { ...small, marginTop: '4px' } },
           `${t('milestoneGates')} ${item.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' ')}`),
@@ -780,6 +967,7 @@ window.__ModuleLoader__.load({
           h('span', null, `${t('milestoneReady')} ${item.totals.ready}`),
           h('span', null, `${t('milestoneBlocked')} ${item.totals.blocked}`),
           h('span', null, `${t('milestoneClosed')} ${item.totals.closed}`),
+          h('span', null, `${t('milestoneOtherCount')} ${item.totals.other}`),
           item.totals.broken > 0 ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneBroken')} ${item.totals.broken}`) : null,
           h('span', { fontFamily: mono }, item.gates.map((gate) => `${gate.id}${gate.checked ? '\u2714' : '\u2610'}`).join(' '))))
 
@@ -1180,6 +1368,13 @@ window.__ModuleLoader__.load({
         const bound = (milestoneSessions ?? {})[`${wp.milestoneKey}:${wp.wp}`]
         const closed = wp.state === 'closed'
         const worktreeState = wp.worktree ?? { exists: false, relPath: '', path: '' }
+        const pr = wp.pr ?? null
+        const prCandidate = pr === null && !closed && bound !== undefined && worktreeState.exists === true
+        const prLine = h('div', { style: { ...small, marginTop: '2px' } },
+          `${t('milestonePrLabel')}：`,
+          pr === null
+            ? t('milestonePrNone')
+            : h('a', { href: pr.url, target: '_blank', rel: 'noopener noreferrer', style: { color: 'var(--dsw-alias-brand-primary)' } }, `#${pr.number}`))
         return h('div', {
         key: `${wp.milestoneKey}:${wp.wp}`,
         style: {
@@ -1235,6 +1430,7 @@ window.__ModuleLoader__.load({
         typeof worktreeState.error === 'string' && worktreeState.error !== ''
           ? h('div', { style: { ...small, marginTop: '2px', color: 'var(--dsw-alias-state-error-primary)' } }, `${t('milestoneWorktreeFailed')}：${worktreeState.error}`)
           : null,
+        prLine,
         h('div', { style: { ...row, marginTop: '6px' } },
           closed
             ? (bound === undefined
@@ -1242,6 +1438,9 @@ window.__ModuleLoader__.load({
                 : h(ActionButton, { primary: true, onClick: () => { void openMilestoneSession(wp) } }, t('milestoneViewSession')))
             : h(ActionButton, { primary: true, disabled: busyWp === wp.wp, onClick: () => { void runStart(wp) } },
                 busyWp === wp.wp ? t('milestonePreparing') : bound === undefined ? t('milestoneStart') : t('milestoneContinue')),
+          pr !== null
+            ? h(ActionButton, { onClick: () => window.open(pr.url, '_blank', 'noopener') }, t('milestonePrView'))
+            : prCandidate ? h(ActionButton, { onClick: () => setPrWp(wp) }, t('milestonePrCreate')) : null,
           h(ActionButton, { onClick: () => setMenuWp(menuWp === wp.wp ? '' : wp.wp) }, menuWp === wp.wp ? t('milestoneLess') : `\u25be ${t('milestoneMore')}`)),
         menuWp === wp.wp
           ? h('div', { style: { ...card, marginTop: '6px', padding: '8px 10px' } },
@@ -1254,7 +1453,10 @@ window.__ModuleLoader__.load({
               closed ? null : h(ActionButton, { onClick: () => { void copyCommands(wp) } }, copied === `cmd:${wp.wp}` ? t('milestoneCopied') : t('milestoneMenuCommands')),
               worktreeState.exists === true ? h(ActionButton, { onClick: () => { void openReclaim(wp) } }, t('milestoneReclaim')) : null,
               worktreeState.exists === true ? h(ActionButton, { onClick: () => { void openStorage(wp, 'clean') } }, t('milestoneClean')) : null,
-              worktreeState.exists === true ? h(ActionButton, { onClick: () => { void openStorage(wp, 'drop') } }, t('milestoneDrop')) : null))
+              worktreeState.exists === true ? h(ActionButton, { onClick: () => { void openStorage(wp, 'drop') } }, t('milestoneDrop')) : null,
+              pr !== null
+                ? h(ActionButton, { onClick: () => window.open(pr.url, '_blank', 'noopener') }, t('milestonePrView'))
+                : (!closed ? h(ActionButton, { onClick: () => { setMenuWp(''); setPrWp(wp) } }, t('milestonePrCreate')) : null)))
           : null)
       }
 
@@ -1400,6 +1602,48 @@ window.__ModuleLoader__.load({
         return item.plan?.status === 'applied' ? planBodyOf(item) : autoBodyOf(item)
       }
 
+      const otherIssuesOf = (item) => {
+        const issues = Array.isArray(item.otherIssues) ? item.otherIssues : []
+        if (issues.length === 0) return null
+        const listKey = `other:${keyOf(item)}`
+        const isCollapsed = collapsed.includes(listKey)
+        return h('section', {
+          'aria-label': t('milestoneOtherIssues'),
+          style: { marginTop: '12px' },
+        },
+          h('button', {
+            type: 'button', 'aria-expanded': !isCollapsed,
+            onClick: () => setCollapsed((current) => (current.includes(listKey) ? current.filter((key) => key !== listKey) : [...current, listKey])),
+            style: sectionHeader,
+          },
+            h('span', { style: { fontFamily: mono, width: '12px' } }, isCollapsed ? '\u25b8' : '\u25be'),
+            h('span', { style: { fontWeight: 600 } }, t('milestoneOtherIssues')),
+            h('span', { style: small }, String(issues.length))),
+          h('div', { style: { ...small, margin: '4px 2px 0' } }, t('milestoneOtherHint')),
+          isCollapsed ? null : h('div', { style: { ...card, marginTop: '6px', padding: '4px 14px' } },
+            issues.map((entry, index) => h('div', {
+              key: `other:${keyOf(item)}:${entry.number}`,
+              style: { ...row, flexWrap: 'nowrap', alignItems: 'baseline', gap: '8px', padding: '5px 0', borderTop: index === 0 ? 'none' : '1px solid var(--dsw-alias-border-l1)' },
+            },
+              h('a', {
+                href: `https://github.com/${item.repo}/issues/${entry.number}`,
+                target: '_blank', rel: 'noopener noreferrer',
+                style: { fontFamily: mono, fontSize: '12px', color: 'var(--dsw-alias-brand-primary)', textDecoration: 'none', flex: '0 0 auto' },
+              }, `#${entry.number}`),
+              h('span', {
+                style: { flex: '1', minWidth: 0, overflowWrap: 'anywhere', color: entry.state === 'closed' ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-alias-label-primary)' },
+              }, entry.title || `#${entry.number}`),
+              h('span', { style: { ...small, flex: '0 0 auto', fontFamily: mono } },
+                entry.state === 'closed' ? t('milestoneIssueClosed') : entry.state === 'open' ? t('milestoneIssueOpen') : entry.state))))
+        )
+      }
+
+      const allDoneHidden = shown.length === 0 && !showDone && filter === 'all' && query === '' && rows.length > 0
+        && rows.every((wp) => wp.state === 'closed')
+        ? h('div', { style: { ...card, marginBottom: '8px', ...small } },
+          t('milestoneAllDoneHidden').replace('{n}', String(rows.length)))
+        : null
+
       return h('div', { style: { flex: '1', overflow: 'auto', padding: '12px 14px 18px' } },
         reclaimView,
         storageView,
@@ -1411,9 +1655,14 @@ window.__ModuleLoader__.load({
         errorLine,
         resyncHint,
         toolbar,
+        allDoneHidden,
         batchBar,
         cp1Row,
-        scoped.map((item) => h('div', { key: `body:${keyOf(item)}` }, planHeaderOf(item), bodyOf(item))))
+        scoped.map((item) => h('div', { key: `body:${keyOf(item)}` }, planHeaderOf(item), bodyOf(item), otherIssuesOf(item))),
+        prWp === null ? null : h(PrDialog, {
+          key: `${prWp.milestoneKey}:${prWp.wp}`,
+          t, workspaceId, wp: prWp, onClose: () => setPrWp(null), onReload: onReload ?? (() => {}),
+        }))
     }
 
     function BoardPanel(props) {
@@ -2033,6 +2282,52 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Session-panel section for the work package this Session is bound to.
+     * It is hidden for every Session without a milestoneSessions binding.
+     */
+    function WorkPackageSection(props) {
+      const { t, sessionId } = props
+      const [state, setState] = useState(null)
+      const [open, setOpen] = useState(false)
+      const load = useCallback(async () => {
+        if (!sessionId) { setState(null); return }
+        try {
+          setState(await apiGet('/session', { sessionId }))
+        } catch {
+          setState(null)
+        }
+      }, [sessionId])
+      useEffect(() => { void load() }, [load])
+      useEffect(() => {
+        const onFocus = () => { void load() }
+        window.addEventListener('focus', onFocus)
+        return () => window.removeEventListener('focus', onFocus)
+      }, [load])
+      const wp = state?.workPackage ?? null
+      if (wp === null) return null
+      const pr = wp.pr ?? null
+      const workspaceId = state?.project?.workspaceId
+      const smallText = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }
+      const openPr = () => { try { window.open(pr.url, '_blank', 'noopener') } catch { /* popup blocked */ } }
+      const closed = wp.issue?.state === 'closed'
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 0', fontSize: 'var(--dsh-content-font-size-secondary, 13px)', lineHeight: '20px' } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+          h('span', { style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontWeight: 500 } }, wp.wp),
+          h('span', { style: smallText }, `#${wp.issue.number}`),
+          h('span', { style: smallText }, wp.milestoneTitle || wp.milestone)),
+        h('div', { style: smallText }, `${wp.branch} · ${wp.issue.state}${pr ? ` · PR #${pr.number}` : ''}`),
+        pr !== null
+          ? h(ActionButton, { onClick: openPr }, t('milestonePrView'))
+          : (closed ? null : h(ActionButton, { primary: true, disabled: !workspaceId, onClick: () => setOpen(true) }, t('milestonePrCreate'))),
+        open && workspaceId !== undefined
+          ? h(PrDialog, {
+              key: wp.key, t, workspaceId, wp: { wp: wp.wp, number: wp.issue.number },
+              onClose: () => setOpen(false), onReload: () => { void load() },
+            })
+          : null)
+    }
+
+    /**
      * Always-on entry from the Session header to the board panel. The task chip
      * above is contextual (only when the Session already has tasks); this one is
      * the stable navigation path, so a Session with no task still reaches the board.
@@ -2170,7 +2465,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       __test: { buildTaskBrief, parseTaskDocSections, fetchTaskDocs, openSessionWithBrief, readStoredWorkspace, rememberWorkspace, readStoredView, rememberView, selectWorkspace, MilestoneTab,
-        turnTailActions: (status) => TURN_TAIL_ACTIONS[status] ?? [], BoardJump, WorktreeDirChip },
+        turnTailActions: (status) => TURN_TAIL_ACTIONS[status] ?? [], BoardJump, WorktreeDirChip, WorkPackageSection, PrDialog },
       apply(ctx) {
         ctx.locale.register('taskBoard', { en: DICT.en, zh: DICT.zh, ja: DICT.en, es: DICT.en, fr: DICT.en, de: DICT.en, ru: DICT.en, pt: DICT.en })
         const t = ctx.locale.bind('taskBoard')
@@ -2194,6 +2489,11 @@ window.__ModuleLoader__.load({
           name: 'conversation.session.header.utilities', id: 'worktree-dir-chip', order: -3, locale: 'taskBoard',
           inject: (sessionId) => ({ t, sessionId }),
         }, WorktreeDirChip))
+        ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+          name: 'conversation.session.panel.section', id: 'task-board-work-package', order: 50, locale: 'taskBoard',
+          label: () => t('milestonePrSection'),
+          inject: (sessionId) => ({ t, sessionId }),
+        }, WorkPackageSection))
         ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
           name: 'conversation.chat.turnTail', id: 'task-board-turn-tail', order: 30, locale: 'taskBoard',
           inject: (sessionId) => ({ ctx, t, sessionId }),

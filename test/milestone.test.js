@@ -158,6 +158,32 @@ test('view: stale flag and broken rows are surfaced', () => {
   assert.equal(milestoneView(broken, { now: NOW }).totals.broken, 1)
 })
 
+test('view: exposes non-WP issues as a sorted read-only list outside the WP graph', () => {
+  const snapshot = buildSnapshot([
+    { number: 100, title: '[BUG-P1] crash', state: 'open', body: 'no contract' },
+    { number: 54, title: '[Closeout] document', state: 'closed', body: 'shipped' },
+    { number: 17, title: '[Mission] AL1', state: 'open', body: 'mission notes' },
+    issue(22, { wp: 'AL1-A-01' }, 'closed'),
+    { number: 53, title: '[WP] missing contract', state: 'open', body: 'not a contract' },
+  ], { repo: 'o/r', number: 1, title: 'AL1', branch: 'b', gates: {}, fetchedAt: NOW })
+  const view = milestoneView(snapshot, { now: NOW })
+
+  assert.deepEqual(view.otherIssues, [
+    { number: 17, title: '[Mission] AL1', state: 'open' },
+    { number: 54, title: '[Closeout] document', state: 'closed' },
+    { number: 100, title: '[BUG-P1] crash', state: 'open' },
+  ])
+  assert.deepEqual(Object.keys(view.otherIssues[0]).sort(), ['number', 'state', 'title'])
+  assert.deepEqual(view.broken.map((item) => item.number), [53])
+  assert.equal(view.totals.issues, 5)
+  assert.equal(view.totals.wps, 1)
+  assert.equal(view.totals.other, 3)
+  assert.equal(view.totals.broken, 1)
+  assert.equal(view.totals.closed, 1, 'only closed WPs count toward completion')
+  assert.equal(view.totals.wps + view.totals.other + view.totals.broken, view.totals.issues)
+  assert.equal(view.wps.some((row) => [17, 54, 100].includes(row.number)), false)
+})
+
 test('normalizeMilestone: corrupt cache degrades to null, junk rows are filtered', () => {
   assert.equal(normalizeMilestone(null), null)
   assert.equal(normalizeMilestone({}), null)

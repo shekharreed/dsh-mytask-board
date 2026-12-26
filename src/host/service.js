@@ -10,13 +10,15 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import {
   BoardError, bindSession, captureReport, clearMilestone, clearMilestonePlan, clearMilestoneSession, clearProjectMap, countByStatus, createTask, docTemplate,
   getTask, isTaskId, longestPrefix, MAX_DOC_TOTAL_BYTES, MAX_PLAN_NOTE, setMilestonePlan, setMilestoneSession, setMilestoneSnapshot, setProjectMap, setTaskDoc,
-  taskDetail, taskSummary, unbindSession, updateTask,
+  setMilestonePr, taskDetail, taskSummary, unbindSession, updateTask,
 } from '../core/board.js'
 import { designMergeTarget, milestoneKey, milestoneView, validatePlan, workBrief, workPackageSlug } from '../core/milestone.js'
 import { claimPlan } from '../core/milestone.js'
+import { buildPrDraft, MAX_PR_BASES, MAX_PR_BODY, MAX_PR_COMMITS, MAX_PR_FILES, MAX_PR_OUTSIDE, MAX_PR_TITLE, outsideWriteSet, prKey } from '../core/pr.js'
 import { checkDesignRefs } from './design.js'
 import { cleanWorktree, createWorktree, deleteMergedBranch, inspectWorktree, measureCleanable, measureDirectory, pruneWorktrees, removeWorktree } from './worktree.js'
 import { fetchMilestone } from './milestone.js'
+import { githubPr, parseGithubRemote } from './pull-request.js'
 
 /**
  * Locate one work package across the linked milestones.
@@ -103,6 +105,19 @@ const BATCH_PLAN_TTL_MS = 10 * 60 * 1000
 const BATCH_MAX_PLANS = 20
 const BATCH_LOG_BUDGET = 500
 
+/** PR plans are in-memory, one-shot, and short-lived, like storage-action plans. */
+const PR_PLAN_TTL_MS = 15 * 60 * 1000
+const PR_PLAN_MAX = 20
+
+const SAFE_PR_BASE = /^[A-Za-z0-9._/-]+$/
+
+/** @param {string} value */
+function isSafePrBase(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200
+    && SAFE_PR_BASE.test(value) && !value.includes('..') && !value.startsWith('-')
+    && !value.startsWith('/') && !value.endsWith('/')
+}
+
 /** Directory identity used to prove "the same worktree, not a replacement". */
 async function pathIdentity(path) {
   try {
@@ -117,13 +132,14 @@ export class TaskBoardService {
   /**
    * @param {{store: import('./store.js').BoardStore, workspaceRegistry?: any, workingDirectory?: any, sessions?: any, config?: {dataDirectory?: string}}} deps
    */
-  constructor({ store, ctx, workspaceRegistry, workingDirectory, sessions, config }) {
+  constructor({ store, ctx, workspaceRegistry, workingDirectory, sessions, config, pullRequest }) {
     this.store = store
     this._config = config ?? {}
     this.ctx = ctx
     this._workspaceRegistry = workspaceRegistry
     this._workingDirectory = workingDirectory
     this._sessions = sessions
+    this._prHost = pullRequest ?? githubPr
     // Task Sessions stay out of Workspace membership until their first turn.
     // DSH reuses any blank Session already attached to a Workspace as the
     // target of "New Session"; a reserved task Session must not be eligible.
@@ -243,7 +259,11 @@ export class TaskBoardService {
       milestones: this.milestoneViews(board)
         .map((view) => ({
           ...view,
-          wps: view.wps.map((row) => ({ ...row, worktree: this.safeWorktreeState(project, row.wp) })),
+          wps: view.wps.map((row) => ({
+            ...row,
+            worktree: this.safeWorktreeState(project, row.wp),
+            pr: (board.milestonePrs ?? {})[prKey(view, row.wp)] ?? null,
+          })),
         })),
       milestoneSessions: board.milestoneSessions,
       tasks: board.tasks.map((task) => taskSummary(task, captures.get(task.id))),
@@ -387,6 +407,423 @@ export class TaskBoardService {
       cwd: project.path,
       groups: [...groups].map(([ref, designs]) => ({ ref, designs: [...designs] })),
     })
+  }
+
+  /** Drop expired PR plans and keep the in-memory plan store bounded. */
+  prunePrPlans() {
+    const store = this._prPlans ?? (this._prPlans = new Map())
+    const now = Date.now()
+    for (const [id, plan] of store) {
+      if (now - plan.createdAt > PR_PLAN_TTL_MS) store.delete(id)
+    }
+    while (store.size > PR_PLAN_MAX) {
+      let oldest
+      for (const [id, plan] of store) {
+        if (oldest === undefined || plan.createdAt < oldest.createdAt) oldest = { id, createdAt: plan.createdAt }
+      }
+      if (oldest === undefined) break
+      store.delete(oldest.id)
+    }
+  }
+
+  /**
+   * Recompute every fact a PR plan exposes. Read-only toward the worktree and
+   * GitHub (except the explicit refreshBase fetch); no plan token is made here
+   * so prCreate can reuse the same checks for its live revalidation.
+   * @param {Project} project
+   * @param {string} wp
+   * @param {string | undefined} requestedBase
+   * @param {boolean} refreshBase
+   */
+  async collectPrFacts(project, wp, requestedBase, refreshBase = false) {
+    const board = await this.board(project)
+    const { snapshot, issue, row } = findWorkPackage(board, wp)
+    const key = prKey(snapshot, issue.wp)
+    const branch = row.branch
+    const blocked = []
+    const warnings = []
+    /** @type {(code: string, message: string, details?: Record<string, unknown>) => void} */
+    const block = (code, message, details) => blocked.push({ code, message, ...(details === undefined ? {} : { details }) })
+    /** @type {(code: string, message: string, details?: Record<string, unknown>) => void} */
+    const warn = (code, message, details) => warnings.push({ code, message, ...(details === undefined ? {} : { details }) })
+
+    if (issue.state === 'closed') block('issue-closed', 'this work package is closed')
+
+    const boundId = board.milestoneSessions[key]?.sessionId
+    const hasSession = typeof boundId === 'string' && boundId !== ''
+    let session
+    if (!hasSession) {
+      block('no-session', 'this work package has no bound Session')
+    } else {
+      session = this.sessions?.get?.(boundId)
+      if (session === undefined) block('session-missing', 'the bound Session is not live')
+      else if (this.runningSessionIds([boundId]).length > 0) block('session-running', 'the bound Session is still running')
+    }
+
+    const spot = this.worktreePathFor(project, workPackageSlug(issue.wp))
+    const worktreeExists = existsSync(spot.path)
+    let worktreeReal = null
+    if (!worktreeExists) {
+      block('worktree-missing', 'the worktree has not been created')
+    } else {
+      worktreeReal = await realpath(spot.path).catch(() => null)
+      if (worktreeReal === null) block('not-a-worktree', 'the worktree path cannot be resolved')
+    }
+
+    if (worktreeReal !== null && hasSession) {
+      const sessionDirectory = this.sessionDirectory(boundId)
+      if (typeof sessionDirectory !== 'string' || sessionDirectory === '') {
+        block('session-outside-worktree', 'the bound Session has no working directory')
+      } else {
+        const sessionReal = await realpath(sessionDirectory).catch(() => resolve(sessionDirectory))
+        if (sessionReal !== worktreeReal && !sessionReal.startsWith(`${worktreeReal}${sep}`)) {
+          block('session-outside-worktree', 'the bound Session is not working inside this worktree')
+        }
+      }
+    }
+
+    let auth = { ok: true, message: '' }
+    try {
+      auth = await this._prHost.authStatus()
+    } catch (error) {
+      auth = { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+    if (!auth.ok) block('auth-unavailable', `GitHub CLI is not signed in${auth.message === '' ? '' : `: ${auth.message}`}`)
+
+    let defaultBranch = ''
+    let defaultBranchError = ''
+    try {
+      defaultBranch = (await this._prHost.repoDefaultBranch(snapshot.repo)).trim()
+    } catch (error) {
+      defaultBranchError = error instanceof Error ? error.message : String(error)
+    }
+    const baseName = requestedBase !== undefined ? requestedBase : defaultBranch
+    const baseKnown = typeof baseName === 'string' && isSafePrBase(baseName)
+    if (!baseKnown) {
+      block('base-unresolved', defaultBranchError === ''
+        ? 'the PR base branch could not be resolved'
+        : `the PR base branch could not be resolved: ${defaultBranchError}`)
+    }
+    const baseRef = baseKnown ? `origin/${baseName}` : ''
+
+    if (refreshBase && baseKnown && worktreeReal !== null) {
+      await this._prHost.refreshBase(worktreeReal, baseName)
+    }
+
+    let info = null
+    if (worktreeReal !== null) {
+      try {
+        info = await inspectWorktree({
+          repoPath: project.path,
+          worktreePath: worktreeReal,
+          base: baseRef === '' ? 'origin/main' : baseRef,
+        })
+      } catch (error) {
+        block('worktree-unreadable', `cannot inspect the worktree: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    if (info !== null) {
+      if (info.toplevel !== worktreeReal || info.registered !== true) {
+        block('not-a-worktree', 'this path is not the registered worktree of the package')
+      }
+      if (info.statusOk !== true) block('worktree-unreadable', 'cannot read the worktree status')
+      else if (info.clean !== true) block('dirty', `${info.dirtyCount} uncommitted change(s) in the worktree`)
+      if (info.head.detached === true || info.head.branch !== branch) {
+        block('branch-mismatch', `the worktree must have ${branch} checked out`)
+      }
+    }
+
+    const headSha = info?.head?.sha ?? ''
+    const baseSha = info?.base?.sha ?? ''
+    if (info !== null && baseKnown && baseSha === '') block('base-unresolved', `cannot resolve origin/${baseName}`)
+
+    let diff = null
+    if (info !== null && baseKnown && baseSha !== '') {
+      diff = await this._prHost.diffFacts(worktreeReal, baseRef)
+      if (diff === null || diff.ahead < 1) block('no-commits', `there are no commits between origin/${baseName} and HEAD`)
+    }
+
+    if (info !== null && baseKnown && baseSha !== '' && worktreeReal !== null) {
+      const remoteBaseSha = await this._prHost.remoteHead(worktreeReal, baseName)
+      if (remoteBaseSha === null) block('base-unresolved', `origin/${baseName} does not exist`)
+      else if (remoteBaseSha !== baseSha) warn('base-stale', `origin/${baseName} on the remote differs from the local remote-tracking ref`)
+    }
+
+    if (worktreeReal !== null) {
+      const remote = parseGithubRemote(await this._prHost.remoteUrl(worktreeReal))
+      if (remote === null || remote.toLowerCase() !== snapshot.repo.toLowerCase()) {
+        block('remote-mismatch', `the worktree origin must be github.com/${snapshot.repo}`)
+      }
+    }
+
+    let bases = []
+    if (worktreeReal !== null) {
+      try {
+        bases = await this._prHost.listRemoteBases(worktreeReal)
+      } catch { /* non-fatal: the selector falls back to the default branch */ }
+    }
+    bases = [...new Set([
+      ...(defaultBranch === '' ? [] : [defaultBranch]),
+      ...(baseKnown ? [baseName] : []),
+      ...bases,
+    ].filter((item) => isSafePrBase(item)))].slice(0, MAX_PR_BASES)
+    if (baseKnown && !bases.includes(baseName)) bases.unshift(baseName)
+
+    let existingPr = null
+    if (auth.ok) {
+      const found = await this._prHost.listPrsForHead(snapshot.repo, branch)
+      existingPr = found.find((item) => item.state === 'open') ?? found[0] ?? null
+      if (existingPr !== null) block('pr-exists', `pull request #${existingPr.number} already exists`, { url: existingPr.url })
+    }
+
+    let push = { needed: false, remoteSha: null }
+    if (worktreeReal !== null && headSha !== '') {
+      const remoteSha = await this._prHost.remoteHead(worktreeReal, branch)
+      push = { needed: true, remoteSha }
+      if (remoteSha === null) {
+        push.needed = true
+      } else if (remoteSha === headSha) {
+        push.needed = false
+      } else if (await this._prHost.isAncestor(worktreeReal, remoteSha, headSha)) {
+        push.needed = true
+      } else {
+        block('remote-diverged', 'the remote branch has commits that are not in the worktree')
+      }
+    }
+
+    const changed = diff?.files ?? []
+    const outside = outsideWriteSet(changed.map((item) => item.path), issue.write)
+    if (outside.length > 0) {
+      warn('outside-write-set', `${outside.length} changed file(s) are outside write[]`, {
+        count: outside.length, paths: outside.slice(0, MAX_PR_OUTSIDE),
+      })
+    }
+    const draft = buildPrDraft({ snapshot, issue, baseName, isDefaultBase: defaultBranch !== '' && baseName === defaultBranch })
+    if (draft.bodyTruncated) warn('body-truncated', 'the default PR body was clipped to the configured size limit')
+
+    const base = {
+      name: baseKnown ? baseName : '',
+      default: defaultBranch !== '' && baseName === defaultBranch,
+      ref: baseRef,
+      sha: baseSha,
+      stale: warnings.some((item) => item.code === 'base-stale'),
+    }
+
+    return {
+      wp: issue.wp,
+      repo: snapshot.repo,
+      milestoneKey: milestoneKey(snapshot),
+      milestoneTitle: snapshot.title,
+      issue: { number: issue.number, state: issue.state, title: issue.title },
+      sessionId: hasSession ? boundId : '',
+      worktree: { path: worktreeReal ?? spot.path, relPath: spot.relPath },
+      branch,
+      base,
+      bases,
+      head: { sha: headSha, detached: info?.head?.detached === true },
+      push,
+      commits: { count: diff?.ahead ?? 0, sample: (diff?.commits ?? []).slice(0, MAX_PR_COMMITS) },
+      files: {
+        changed: changed.length,
+        additions: diff?.additions ?? 0,
+        deletions: diff?.deletions ?? 0,
+        sample: changed.slice(0, MAX_PR_FILES).map((item) => ({ status: item.status, path: item.path })),
+        outsideWriteSet: outside.slice(0, MAX_PR_OUTSIDE),
+        outsideWriteSetTotal: outside.length,
+      },
+      blocked,
+      warnings,
+      existingPr,
+      title: draft.title,
+      body: draft.body,
+      draft: true,
+    }
+  }
+
+  /**
+   * Read-only PR plan: preflight, editable draft, and a one-shot planId when
+   * the package is eligible. No board/git/GitHub write (an explicit
+   * refreshBase is the only remote-tracking fetch).
+   * @param {Project} project
+   * @param {{wp?: unknown, base?: unknown, refreshBase?: unknown}} input
+   */
+  async milestonePrPlan(project, input = {}) {
+    const wp = typeof input.wp === 'string' ? input.wp.trim() : ''
+    if (wp === '') throw new BoardError('invalid_input', 'wp is required')
+    let requestedBase
+    if (typeof input.base === 'string') {
+      const raw = input.base.trim()
+      if (raw !== '') {
+        if (!isSafePrBase(raw)) throw new BoardError('invalid_input', 'base must be a valid branch name')
+        requestedBase = raw
+      }
+    } else if (input.base !== undefined && input.base !== null) {
+      throw new BoardError('invalid_input', 'base must be a string')
+    }
+    const facts = await this.collectPrFacts(project, wp, requestedBase, input.refreshBase === true)
+    if (facts.blocked.length > 0) return { ...facts, eligible: false, planId: null, expiresAt: null }
+
+    this.prunePrPlans()
+    const store = this._prPlans ?? (this._prPlans = new Map())
+    const planId = `pr_${randomUUID().replace(/-/g, '')}`
+    const createdAt = Date.now()
+    store.set(planId, {
+      planId,
+      workspaceId: project.workspaceId,
+      wp: facts.wp,
+      milestoneKey: facts.milestoneKey,
+      prKey: `${facts.milestoneKey}:${facts.wp}`,
+      issueNumber: facts.issue.number,
+      sessionId: facts.sessionId,
+      worktreePath: facts.worktree.path,
+      branch: facts.branch,
+      headSha: facts.head.sha,
+      baseName: facts.base.name,
+      baseSha: facts.base.sha,
+      baseDefault: facts.base.default,
+      warnings: facts.warnings.map((item) => item.code).sort(),
+      createdAt,
+      consumed: false,
+    })
+    return { ...facts, eligible: true, planId, expiresAt: new Date(createdAt + PR_PLAN_TTL_MS).toISOString() }
+  }
+
+  /**
+   * Consume a PR plan, re-check its fingerprint under the worktree lock, push
+   * the branch when needed, create the GitHub PR, then record a local link.
+   * @param {Project} project
+   * @param {{wp?: unknown, planId?: unknown, title?: unknown, body?: unknown, draft?: unknown, acknowledgedWarnings?: unknown}} input
+   */
+  async milestonePrCreate(project, input = {}) {
+    const wp = typeof input.wp === 'string' ? input.wp.trim() : ''
+    const planId = typeof input.planId === 'string' ? input.planId : ''
+    if (wp === '' || planId === '') throw new BoardError('invalid_input', 'wp and planId are required')
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (title === '' || title.length > MAX_PR_TITLE) throw new BoardError('invalid_input', `title must be 1-${MAX_PR_TITLE} characters`)
+    const body = typeof input.body === 'string' ? input.body : null
+    if (body === null || Buffer.byteLength(body, 'utf8') > MAX_PR_BODY) {
+      throw new BoardError('invalid_input', `body must be a string of at most ${MAX_PR_BODY} bytes`)
+    }
+    const draft = input.draft !== false
+    const acknowledged = new Set(Array.isArray(input.acknowledgedWarnings)
+      ? input.acknowledgedWarnings.filter((item) => typeof item === 'string')
+      : [])
+
+    this.prunePrPlans()
+    const store = this._prPlans ?? (this._prPlans = new Map())
+    const plan = store.get(planId)
+    if (plan === undefined) throw new BoardError('conflict', 'the PR plan expired or was already used; check the plan again')
+    if (plan.workspaceId !== project.workspaceId) throw new BoardError('conflict', 'the PR plan belongs to another workspace')
+    if (plan.consumed === true) throw new BoardError('conflict', 'the PR plan was already used; check the plan again')
+    if (plan.wp !== wp) throw new BoardError('conflict', 'the PR plan is for a different work package')
+
+    const release = await this.lockWorktree(plan.worktreePath)
+    try {
+      const claimed = store.get(planId)
+      if (claimed === undefined || claimed !== plan || claimed.consumed === true) {
+        throw new BoardError('conflict', 'the PR plan was already used; check the plan again')
+      }
+      const facts = await this.collectPrFacts(project, wp, plan.baseName)
+      const drift = []
+      if (facts.blocked.length > 0) drift.push(...facts.blocked)
+      if (facts.issue.number !== plan.issueNumber) drift.push({ code: 'state-changed', message: 'the issue number changed' })
+      if (facts.sessionId !== plan.sessionId) drift.push({ code: 'state-changed', message: 'the bound Session changed' })
+      if (facts.worktree.path !== plan.worktreePath) drift.push({ code: 'state-changed', message: 'the worktree changed' })
+      if (facts.branch !== plan.branch) drift.push({ code: 'state-changed', message: 'the working branch changed' })
+      if (facts.head.sha !== plan.headSha) drift.push({ code: 'state-changed', message: 'HEAD changed after the plan' })
+      if (facts.base.name !== plan.baseName || facts.base.sha !== plan.baseSha) drift.push({ code: 'state-changed', message: 'the base branch changed after the plan' })
+      if (facts.base.default !== plan.baseDefault) drift.push({ code: 'state-changed', message: 'the repository default branch changed after the plan' })
+      const warningCodes = facts.warnings.map((item) => item.code).sort()
+      if (JSON.stringify(warningCodes) !== JSON.stringify(plan.warnings)) {
+        drift.push({ code: 'warnings-changed', message: 'the PR warnings changed; review them again' })
+      }
+      if (drift.length > 0) {
+        throw new BoardError('conflict', 'the work package changed since the PR plan; review it again', {
+          code: 'state-changed', issues: drift,
+        })
+      }
+
+      const unacknowledged = warningCodes.filter((code) => !acknowledged.has(code))
+      if (unacknowledged.length > 0) {
+        throw new BoardError('invalid_input', 'PR warnings must be acknowledged', { codes: unacknowledged })
+      }
+
+      plan.consumed = true
+      let pushed = false
+      if (facts.push.needed) {
+        try {
+          await this._prHost.pushBranch(facts.worktree.path, facts.branch)
+          pushed = true
+        } catch (error) {
+          throw new BoardError('unavailable', error instanceof Error ? error.message : String(error), { stage: 'push', pushed: false })
+        }
+      }
+
+      let created
+      try {
+        created = await this._prHost.createPr({
+          repo: facts.repo,
+          branch: facts.branch,
+          base: facts.base.name,
+          title,
+          body,
+          draft,
+        })
+      } catch (error) {
+        // A timeout or an "already exists" answer can still mean the PR was
+        // created. Look once by head before reporting failure; a second plan
+        // would find the same URL too, but this saves the user a round trip.
+        let raced = null
+        try {
+          const found = await this._prHost.listPrsForHead(facts.repo, facts.branch)
+          raced = found.find((item) => item.state === 'open') ?? null
+        } catch { /* keep the original create error */ }
+        if (raced === null) {
+          throw new BoardError('unavailable', error instanceof Error ? error.message : String(error), { stage: 'create', pushed })
+        }
+        created = { number: raced.number, url: raced.url }
+      }
+
+      const warnings = []
+      let revision
+      try {
+        const saved = await this.store.withBoard(project.path, this.meta(project), undefined, async (current) => {
+          const next = setMilestonePr(current, plan.prKey, {
+            number: created.number,
+            url: created.url,
+            createdAt: new Date().toISOString(),
+          })
+          return { board: next, value: next.revision }
+        })
+        revision = saved.value
+      } catch (error) {
+        warnings.push({ code: 'link-not-saved', message: error instanceof Error ? error.message : String(error) })
+        revision = (await this.board(project)).revision
+      }
+
+      try {
+        const session = this.sessions?.get?.(plan.sessionId)
+        const forgeSession = this.ctx?.get?.('forgeSession')
+        if (session !== undefined && forgeSession !== undefined && typeof forgeSession.track === 'function') {
+          await Promise.resolve(forgeSession.track(session, created.url))
+        }
+      } catch (error) {
+        warnings.push({ code: 'forge-track-failed', message: error instanceof Error ? error.message : String(error) })
+      }
+
+      this.ctx?.logger?.info?.(`task-board: created PR #${created.number} for ${facts.wp} at ${created.url}`)
+      return {
+        created: true,
+        wp: facts.wp,
+        pr: { number: created.number, url: created.url, isDraft: draft },
+        sessionId: plan.sessionId,
+        revision,
+        warnings,
+        pushed,
+      }
+    } finally {
+      release()
+    }
   }
 
   /**
@@ -2179,15 +2616,41 @@ export class TaskBoardService {
   }
 
   /**
+   * The work package a Session is bound to, in the shape the Session panel
+   * needs. Binding is the source of truth; cwd is never used to guess.
+   * @param {ReturnType<typeof import('../core/board.js').emptyBoard>} board
+   * @param {string} sessionId
+   */
+  workPackageForSession(board, sessionId) {
+    for (const snapshot of board.milestones) {
+      const view = milestoneView(snapshot)
+      for (const row of view.wps) {
+        const key = prKey(snapshot, row.wp)
+        if (board.milestoneSessions[key]?.sessionId !== sessionId) continue
+        return {
+          key,
+          wp: row.wp,
+          milestone: milestoneKey(snapshot),
+          milestoneTitle: snapshot.title,
+          issue: { number: row.number, state: row.state, title: row.title },
+          branch: row.branch,
+          pr: (board.milestonePrs ?? {})[key] ?? null,
+        }
+      }
+    }
+    return null
+  }
+
+  /**
    * @param {string} sessionId
    */
   async sessionTasks(sessionId) {
     const session = this.sessions?.get?.(sessionId)
-    if (session === undefined) return { tasks: [] }
+    if (session === undefined) return { tasks: [], workPackage: null }
     const cwd = this.workingDirectory?.get(session) ?? session.header?.cwd
     const workspaces = this.workspaceRegistry?.list?.() ?? []
     const workspace = typeof cwd === 'string' ? longestPrefix(workspaces, cwd) : undefined
-    if (workspace === undefined) return { tasks: [] }
+    if (workspace === undefined) return { tasks: [], workPackage: null }
     const project = { workspaceId: workspace.id, name: workspace.title, path: workspace.path }
     const board = await this.board(project)
     const captures = await this.store.captureMap(project.path, board)
@@ -2202,6 +2665,7 @@ export class TaskBoardService {
       project: { workspaceId: workspace.id, name: workspace.title },
       tasks,
       worktree: this.sessionWorktree(sessionId, project),
+      workPackage: this.workPackageForSession(board, sessionId),
     }
   }
 

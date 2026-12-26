@@ -186,3 +186,43 @@ test('POST /api/task-board/action dispatches worktree.batch plan and run', async
   assert.equal(calls[1][0], 'run')
   assert.equal(calls[1][1].planId, 'b_1')
 })
+
+test('POST /api/task-board/action dispatches the two PR actions', async () => {
+  const calls = []
+  const routes = harness({
+    resolveById: () => project,
+    milestonePrPlan: async (targetProject, payload) => { calls.push(['plan', targetProject, payload]); return { wp: payload.wp, eligible: true, planId: 'pr_1' } },
+    milestonePrCreate: async (targetProject, payload) => { calls.push(['create', targetProject, payload]); return { created: true, wp: payload.wp } },
+  })
+  const route = routes.get('/api/task-board/action')
+  const post = async (body) => await (await route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: 'ws-1', ...body }),
+  }))).json()
+  const plan = await post({ action: 'milestone.prPlan', payload: { wp: 'AL1-A', base: 'main' } })
+  const create = await post({ action: 'milestone.prCreate', payload: { wp: 'AL1-A', planId: 'pr_1', title: 't', body: 'b' }, expectedRevision: 99 })
+  assert.equal(plan.planId, 'pr_1')
+  assert.equal(create.created, true)
+  assert.equal(calls[0][0], 'plan')
+  assert.deepEqual(calls[0][2], { wp: 'AL1-A', base: 'main' })
+  assert.equal(calls[1][0], 'create')
+  assert.equal(calls[1][2].planId, 'pr_1')
+})
+
+test('POST /api/task-board/action maps a PR conflict to 409 CONFLICT', async () => {
+  const routes = harness({
+    resolveById: () => project,
+    milestonePrCreate: async () => { throw new BoardError('conflict', 'the work package changed since the PR plan; review it again') },
+  })
+  const route = routes.get('/api/task-board/action')
+  const response = await route.fetch(new Request('http://localhost/api/task-board/action', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: 'ws-1', action: 'milestone.prCreate', payload: { wp: 'AL1-A', planId: 'pr_1', title: 't', body: 'b' } }),
+  }))
+  assert.equal(response.status, 409)
+  const body = await response.json()
+  assert.equal(body.ok, false)
+  assert.equal(body.error.code, 'CONFLICT')
+})

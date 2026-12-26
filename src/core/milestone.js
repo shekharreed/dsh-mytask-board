@@ -539,7 +539,12 @@ export function milestoneView(snapshot, options = {}) {
   const now = options.now === undefined ? Date.now() : Date.parse(options.now)
   const wps = snapshot.issues.filter((issue) => issue.wp !== '')
   const broken = snapshot.issues.filter((issue) => issue.wp === '' && issue.error !== '')
-  const others = snapshot.issues.length - wps.length - broken.length
+  // Inventory outside the execution graph stays visible: a milestone can hold
+  // bugs, closeout and mission issues that legitimately have no WP contract.
+  const otherIssues = snapshot.issues
+    .filter((issue) => issue.wp === '' && issue.error === '')
+    .map((issue) => ({ number: issue.number, title: issue.title, state: issue.state }))
+    .sort((a, b) => a.number - b.number)
   const closed = new Set(wps.filter((issue) => issue.state === 'closed').map((issue) => issue.wp))
 
   const byWp = new Map(wps.map((issue) => [issue.wp, issue]))
@@ -689,7 +694,7 @@ export function milestoneView(snapshot, options = {}) {
       ready: orderedRows.filter((row) => row.ready).length,
       blocked: orderedRows.filter((row) => !row.ready && row.state !== 'closed').length,
       closed: orderedRows.filter((row) => row.state === 'closed').length,
-      other: others,
+      other: otherIssues.length,
       broken: broken.length,
     },
     ready: orderedRows.filter((row) => row.ready).map((row) => row.wp),
@@ -698,6 +703,7 @@ export function milestoneView(snapshot, options = {}) {
     groups,
     collisions: collisionsOf(wps),
     broken: broken.map((issue) => ({ number: issue.number, title: issue.title, error: issue.error })),
+    otherIssues,
     orderSource: applied ? 'plan' : 'derived',
     plan,
     wps: orderedRows,

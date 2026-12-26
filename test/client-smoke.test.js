@@ -13,7 +13,7 @@ const ReactStub = {
   useRef: (value) => ({ current: value }),
 }
 
-test('client module loads and registers the six slots', async () => {
+test('client module loads and registers all client slots', async () => {
   const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const registrations = []
   const locales = {}
@@ -54,9 +54,14 @@ test('client module loads and registers the six slots', async () => {
     'conversation.session.header.utilities',
     'conversation.session.header.utilities',
     'conversation.session.header.utilities',
+    'conversation.session.panel.section',
     'conversation.chat.turnTail',
   ])
   assert.equal(registrations[4].registration.options.id, 'worktree-dir-chip')
+  assert.equal(registrations[5].registration.options.id, 'task-board-work-package')
+  assert.equal(registrations[5].registration.options.order, 50)
+  assert.equal(registrations[5].registration.options.label(), 'Work package')
+  assert.equal(typeof registrations[5].registration.component, 'function')
   const jump = registrations[2].registration
   assert.equal(jump.options.id, 'task-board-jump')
   assert.equal(jump.options.order, -6)
@@ -123,6 +128,19 @@ test('client DICT carries every milestone key in en and zh', async () => {
   const keys = ['milestoneTab', 'milestoneEmpty', 'milestoneEmptyHint', 'milestoneRepo', 'milestoneNumber', 'milestoneSync', 'milestoneClear', 'milestoneSynced',
     'milestoneFetched', 'milestoneStale', 'milestoneWps', 'milestoneReady', 'milestoneBlocked', 'milestoneClosed', 'milestoneBroken', 'milestoneGates',
     'milestoneBranch', 'milestoneCritical', 'milestoneCollisions', 'milestoneAdd', 'milestoneSearch', 'milestoneEmptyFilter', 'milestoneClaim', 'milestoneHideCommands', 'milestoneWorktreeOption', 'milestoneCopy', 'milestoneCopied', 'milestoneCheckDesign', 'milestoneBrief', 'milestoneWorktreeLabel', 'milestoneSessionLabel', 'milestoneWorktreeNone', 'milestoneSessionNone', 'milestoneSessionBound', 'milestoneWillCreate', 'milestoneBranchOf', 'milestoneWorktreeFailed', 'milestoneStart', 'milestoneContinue', 'milestonePreparing', 'worktreeDir', 'milestoneNeedsResync', 'milestoneSessionOpened', 'milestoneSessionReused', 'milestoneMore', 'milestoneLess', 'milestoneMenuSession', 'milestoneMenuClaim', 'milestoneMenuBrief', 'milestoneMenuCommands', 'milestoneStartSession', 'milestoneOpenSession', 'milestoneCreateWorktree', 'milestoneWorktreeCreated', 'milestoneWorktreeExists', 'milestoneRefAuto', 'milestoneCp1Unavailable', 'milestoneMergeDesign', 'milestoneCp1Ok', 'milestoneCp1Absent', 'milestoneCp1Drift', 'milestoneCp1Unpinned', 'milestoneCp1AnchorMissing', 'milestonePlanTitle', 'milestonePlanStored', 'milestoneAutoTitle', 'milestonePlanAi', 'milestonePlanHuman', 'milestonePlanNone', 'milestonePlanInvalid', 'milestoneEditOrder', 'milestoneRestoreAuto', 'milestoneFillAuto', 'milestoneSavePlan', 'milestonePlanSaved', 'milestonePlanCleared', 'milestonePlanSaveFailed', 'milestonePlanHint', 'milestoneDepends', 'milestoneUnlocks', 'milestoneNoDepends', 'milestoneNoUnlocks', 'milestoneExternal', 'milestoneCycle', 'milestoneNow', 'milestoneNoReady', 'milestonePlanView', 'milestoneAutoView', 'milestoneEpicView', 'milestoneDepBlocked', 'milestoneGateBlocked', 'milestoneStaleHint', 'milestoneGateHint', 'milestoneShowDone', 'milestoneNoClause']
+  for (const key of keys) {
+    const hits = code.split(`${key}: '`).length - 1
+    assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)
+  }
+})
+
+test('client DICT carries every PR hand-off key in en and zh', async () => {
+  const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const keys = ['milestonePrCreate', 'milestonePrView', 'milestonePrLabel', 'milestonePrNone', 'milestonePrTitle', 'milestonePrChecking',
+    'milestonePrBlocked', 'milestonePrBase', 'milestonePrRefreshBase', 'milestonePrDraft', 'milestonePrTitleLabel', 'milestonePrBodyLabel',
+    'milestonePrWarnings', 'milestonePrSubmitPushDraft', 'milestonePrSubmitDraft', 'milestonePrSubmitPush', 'milestonePrSubmit',
+    'milestonePrSubmitting', 'milestonePrConflict', 'milestonePrCreated', 'milestonePrOpen', 'milestonePrMeta', 'milestonePrPushNeeded',
+    'milestonePrRetry', 'milestonePrSection', 'milestonePrCommits', 'milestonePrFiles']
   for (const key of keys) {
     const hits = code.split(`${key}: '`).length - 1
     assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)

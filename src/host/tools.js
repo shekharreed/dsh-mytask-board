@@ -49,7 +49,7 @@ const TASK_OBJECT = { type: 'object', additionalProperties: true }
 const MILESTONE_ROW_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['key', 'repo', 'number', 'title', 'fetchedAt', 'stale', 'totals', 'gates', 'ready', 'criticalPath', 'collisions', 'blocked'],
+  required: ['key', 'repo', 'number', 'title', 'fetchedAt', 'stale', 'totals', 'gates', 'ready', 'criticalPath', 'collisions', 'blocked', 'otherIssues'],
   properties: {
     key: { type: 'string' },
     repo: { type: 'string' },
@@ -61,9 +61,9 @@ const MILESTONE_ROW_SCHEMA = {
     totals: {
       type: 'object',
       additionalProperties: false,
-      required: ['wps', 'ready', 'blocked', 'closed', 'other', 'broken'],
+      required: ['issues', 'wps', 'ready', 'blocked', 'closed', 'other', 'broken'],
       properties: {
-        wps: { type: 'integer' }, ready: { type: 'integer' }, blocked: { type: 'integer' },
+        issues: { type: 'integer' }, wps: { type: 'integer' }, ready: { type: 'integer' }, blocked: { type: 'integer' },
         closed: { type: 'integer' }, other: { type: 'integer' }, broken: { type: 'integer' },
       },
     },
@@ -86,6 +86,19 @@ const MILESTONE_ROW_SCHEMA = {
         properties: {
           wp: { type: 'string' }, number: { type: 'integer' }, order: { type: 'integer' },
           reasons: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+    otherIssues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['number', 'title', 'state'],
+        properties: {
+          number: { type: 'integer' },
+          title: { type: 'string' },
+          state: { type: 'string' },
         },
       },
     },
@@ -193,6 +206,12 @@ function milestoneRowText(row) {
   if (row.criticalPath.length > 0) parts.push(`  critical path (${row.criticalPath.length}): ${row.criticalPath.join(' -> ')}`)
   if (Array.isArray(row.wps) && row.wps.length > 0) {
     parts.push(`  execution: ${row.wps.slice(0, 8).map((item) => `#${item.order} ${item.wp}${item.ready ? ' [ready]' : ''}`).join(' -> ')}${row.wps.length > 8 ? ' -> ...' : ''}`)
+  }
+  if (Array.isArray(row.otherIssues) && row.otherIssues.length > 0) {
+    const listed = row.otherIssues.slice(0, 8)
+      .map((item) => `#${item.number}${item.title ? ` ${item.title}` : ''} [${item.state}]`)
+      .join('; ')
+    parts.push(`  other issues (${row.otherIssues.length}): ${listed}${row.otherIssues.length > 8 ? '; ...' : ''}`)
   }
   if (row.collisions.length > 0) parts.push(`  write conflicts: ${row.collisions.map((item) => `${item.a} x ${item.b}`).join(', ')}`)
   if (row.ready.length > 0) parts.push(`  ready: ${row.ready.join(', ')}`)
@@ -673,6 +692,7 @@ export function registerTools(ctx, service, config = {}) {
       'Read the milestone snapshot cached for this workspace and report what can start: work packages, block reasons, owner gates, critical path and write-set conflicts.',
       'Read-only. GitHub stays the source of truth; refresh the cache with `milestone_sync` (or the board Milestone tab Sync button), then read this tool.',
       'Use it before asking the user "what next" or before telling them a work package can begin.',
+      'Issues without a `wp:` contract are returned as `otherIssues` for awareness only; they never affect readiness, the dependency graph or completion totals.',
       'Pass `wp` to get one package\'s full contract (design section, clause, write scope, DoD), block reasons, start commands and CP1 status in a single call; `base` selects the ref for the CP1 probe (default origin/main).',
     ].join(' '),
     parameters: {
@@ -745,11 +765,24 @@ export function registerTools(ctx, service, config = {}) {
             branch: view.branch,
             fetchedAt: view.fetchedAt,
             stale: view.stale,
-            totals: view.totals,
+            totals: {
+              issues: view.totals.issues,
+              wps: view.totals.wps,
+              ready: view.totals.ready,
+              blocked: view.totals.blocked,
+              closed: view.totals.closed,
+              other: view.totals.other,
+              broken: view.totals.broken,
+            },
             gates: view.gates,
             ready: view.ready,
             criticalPath: view.criticalPath,
             collisions: view.collisions.map((item) => ({ a: item.a, b: item.b })),
+            otherIssues: view.otherIssues.map((item) => ({
+              number: item.number,
+              title: item.title,
+              state: item.state,
+            })),
             orderSource: view.orderSource,
             plan: view.plan === null ? null : {
               status: view.plan.status,
