@@ -28,9 +28,10 @@ test('client module loads and registers all client slots', async () => {
       },
     },
     locale: {
-      register(namespace, dictionaries) { locales[namespace] = dictionaries },
+      register(namespace, dictionaries) { locales[namespace] = dictionaries; return () => {} },
       bind(namespace) { return (key) => locales[namespace]?.en?.[key] ?? key },
     },
+    effect(callback) { return callback() },
     get() { return undefined },
   }
   let exported
@@ -145,4 +146,41 @@ test('client DICT carries every PR hand-off key in en and zh', async () => {
     const hits = code.split(`${key}: '`).length - 1
     assert.equal(hits, 2, `${key} must be defined in both en and zh DICT (found ${hits})`)
   }
+})
+
+test('client locale registration is an owned effect, so a page-sync reload can apply again', async () => {
+  const code = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const dictionaries = new Map()
+  const disposers = []
+  const ctx = {
+    slots: {
+      inject(_key, callback) { callback('session-1'); return () => {} },
+      register(options) { return { options } },
+    },
+    locale: {
+      register(namespace, value) {
+        if (dictionaries.has(namespace)) throw new Error(`locale namespace "${namespace}" already has locale "en"`)
+        dictionaries.set(namespace, value)
+        return () => dictionaries.delete(namespace)
+      },
+      bind(namespace) { return (key) => dictionaries.get(namespace)?.en?.[key] ?? key },
+    },
+    effect(callback) {
+      const dispose = callback()
+      if (typeof dispose === 'function') disposers.push(dispose)
+      return dispose
+    },
+    get() { return undefined },
+  }
+  let exported
+  vm.runInNewContext(code, {
+    window: { __ModuleLoader__: { load({ factory }) { exported = factory((id) => { if (id === 'react') return ReactStub; throw new Error(`unexpected require ${id}`) }) } } },
+    console,
+  })
+  exported.apply(ctx)
+  assert.equal(dictionaries.size, 1)
+  for (const dispose of disposers.splice(0)) dispose()
+  assert.equal(dictionaries.size, 0)
+  assert.doesNotThrow(() => exported.apply(ctx))
+  assert.equal(dictionaries.size, 1)
 })

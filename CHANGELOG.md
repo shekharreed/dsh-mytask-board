@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Client plugin reload no longer collides with its old locale dictionary.** `ctx.locale.register('taskBoard', …)` was called directly, so the first HMR page sync left the previous dictionary behind and the replacement failed with `locale namespace "taskBoard" already has locale "en"`. The registration is now an owned `ctx.effect`, which is disposed before the plugin is applied again; a full page refresh clears a dictionary leaked by the earlier build.
+
 - **`milestone_status` output schema no longer rejects valid summaries.** The view started returning `totals.issues` while the tool's closed output schema still omitted it, so agent calls failed with invalid output. The schema now declares `issues`, `otherIssues` is declared and returned, and the tool maps totals field by field instead of spreading the entire view object. A schema-conformance test covers the summary shape.
 
 - **Reclaim no longer decompresses every Session log.** A working directory known from the live handle or from the cached projection is authoritative, so only Sessions with neither are read; the previous rule also re-read every Session that sat at the workspace root, which hit the 200-log safety cap on a 278-Session workspace and refused a valid reclaim with `too-many-sessions`. On the current workspace all 278 Sessions have a `workingDirectory` projection and only 6 are inside a worktree, so a plan now reads 6 logs instead of 278.

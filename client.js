@@ -2467,7 +2467,7 @@ window.__ModuleLoader__.load({
       __test: { buildTaskBrief, parseTaskDocSections, fetchTaskDocs, openSessionWithBrief, readStoredWorkspace, rememberWorkspace, readStoredView, rememberView, selectWorkspace, MilestoneTab,
         turnTailActions: (status) => TURN_TAIL_ACTIONS[status] ?? [], BoardJump, WorktreeDirChip, WorkPackageSection, PrDialog },
       apply(ctx) {
-        ctx.locale.register('taskBoard', { en: DICT.en, zh: DICT.zh, ja: DICT.en, es: DICT.en, fr: DICT.en, de: DICT.en, ru: DICT.en, pt: DICT.en })
+        ctx.effect(() => ctx.locale.register('taskBoard', { en: DICT.en, zh: DICT.zh, ja: DICT.en, es: DICT.en, fr: DICT.en, de: DICT.en, ru: DICT.en, pt: DICT.en }), 'task-board: locale')
         const t = ctx.locale.bind('taskBoard')
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main', key: 'tasks', locale: 'taskBoard',
